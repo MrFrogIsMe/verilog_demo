@@ -1,0 +1,8 @@
+.DS_Store
+*.vcd
+*.out
+sim/
+output_files/
+db/
+incremental_db/
+*.qws

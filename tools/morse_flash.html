@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Morse Flash</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --muted:#666; --line:#ccc; --accent:#0b57d0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#eee; --muted:#999; --line:#444; --accent:#8ab4f8; } }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:16px/1.5 -apple-system,system-ui,sans-serif; }
+  main { max-width:30rem; margin:0 auto; }
+  h1 { font-size:1.25rem; margin:0 0 .5rem; }
+  label { display:block; margin:1rem 0 .25rem; font-weight:600; }
+  textarea, input { width:100%; box-sizing:border-box; padding:.6rem; font:inherit; background:transparent; color:inherit; border:1px solid var(--line); border-radius:6px; }
+  textarea { height:5rem; text-transform:uppercase; }
+  button { margin-top:1rem; width:100%; padding:.8rem; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:6px; }
+  ul { color:var(--muted); padding-left:1.2rem; }
+  #info { color:var(--muted); min-height:1.5em; }
+  #stage { position:fixed; inset:0; background:#000; display:none; z-index:10; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Morse Flash</h1>
+  <p>把手機螢幕貼在光感測器上，螢幕會用黑白閃爍送出摩斯碼。</p>
+  <label for="text">要傳的文字（A–Z、0–9、空白）</label>
+  <textarea id="text" maxlength="40" autocapitalize="characters" spellcheck="false">HELLO</textarea>
+  <label for="unit">單位時間（毫秒，一個點的長度）</label>
+  <input id="unit" type="number" inputmode="numeric" min="60" max="600" step="20" value="200">
+  <button id="go" type="button">開始閃爍</button>
+  <p id="info"></p>
+  <ul>
+    <li>先把螢幕亮度調到最大，並關閉自動亮度。</li>
+    <li>按下開始後有 3 秒讓你把螢幕貼上感測器。</li>
+    <li>開頭會先閃 8 個點，讓接收端抓到速度。</li>
+    <li>閃爍期間點一下螢幕可以中止。</li>
+    <li>單位時間建議是 200 的倍數（60 Hz 螢幕剛好 12 格），光敏電阻反應慢，太小會讀錯。</li>
+  </ul>
+</main>
+<div id="stage"></div>
+
+<script>
+// ---- 摩斯表（. = 點，- = 橫）。tools/test_morse_flash.js 會和 rtl/morse/morse_encode.v 對照 ----
+const MORSE = {
+  A:'.-',   B:'-...', C:'-.-.', D:'-..',  E:'.',    F:'..-.', G:'--.',  H:'....', I:'..',
+  J:'.---', K:'-.-',  L:'.-..', M:'--',   N:'-.',   O:'---',  P:'.--.', Q:'--.-', R:'.-.',
+  S:'...',  T:'-',    U:'..-',  V:'...-', W:'.--',  X:'-..-', Y:'-.--', Z:'--..',
+  0:'-----', 1:'.----', 2:'..---', 3:'...--', 4:'....-', 5:'.....', 6:'-....', 7:'--...', 8:'---..', 9:'----.'
+};
+
+// 把文字變成 [{on, ms}, ...]：亮暗交替，相鄰同電位的片段會合併。
+// 規則（ITU）：點 1T、橫 3T、符號間隔 1T、字母間隔 3T、單字間隔 7T。
+// 開頭：lead 毫秒的暗（讓人貼上感測器），接著 8 個點當前導，再暗 6T。
+function buildTimeline(text, unit, opt) {
+  const o = Object.assign({ lead: 3000, preamble: true, tail: 1000 }, opt || {});
+  const seg = [];
+  const add = (on, ms) => {
+    if (ms <= 0) return;
+    const last = seg[seg.length - 1];
+    if (last && last.on === on) last.ms += ms; else seg.push({ on, ms });
+  };
+  const words = String(text).toUpperCase().split(/\s+/)
+    .map(w => Array.from(w).filter(c => MORSE[c]))
+    .filter(w => w.length > 0);
+
+  add(false, o.lead);
+  if (o.preamble && words.length) {
+    for (let i = 0; i < 8; i++) { add(true, unit); add(false, unit); }
+    add(false, 5 * unit);
+  }
+  words.forEach((w, wi) => {
+    if (wi > 0) add(false, 7 * unit);
+    w.forEach((c, ci) => {
+      if (ci > 0) add(false, 3 * unit);
+      Array.from(MORSE[c]).forEach((s, si) => {
+        if (si > 0) add(false, unit);
+        add(true, s === '.' ? unit : 3 * unit);
+      });
+    });
+  });
+  add(false, o.tail);
+  return seg;
+}
+
+if (typeof module !== 'undefined') module.exports = { MORSE, buildTimeline };
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), info = $('info');
+  let running = false, wakeLock = null;
+
+  async function lockScreen() {
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 沒有也沒關係 */ }
+  }
+  function unlockScreen() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+  function play(timeline) {
+    // 用 performance.now() 排定每一段的結束時間，不累積誤差；每個畫面更新時才切換顏色
+    const ends = [];
+    let t = 0;
+    timeline.forEach(s => { t += s.ms; ends.push(t); });
+    const total = t;
+    let idx = 0;
+    const t0 = performance.now();
+    running = true;
+    stage.style.background = '#000';
+    stage.style.display = 'block';
+    lockScreen();
+
+    function finish(msg) {
+      running = false;
+      stage.style.display = 'none';
+      unlockScreen();
+      info.textContent = msg;
+    }
+    stage.onclick = () => finish('已中止。');
+
+    function frame(now) {
+      if (!running) return;
+      const el = now - t0;
+      if (el >= total) { finish('送完了。'); return; }
+      while (idx < ends.length - 1 && el >= ends[idx]) idx++;
+      stage.style.background = timeline[idx].on ? '#fff' : '#000';
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  $('go').onclick = () => {
+    if (running) return;
+    const unit = Math.max(60, Math.min(600, parseInt($('unit').value, 10) || 200));
+    const text = $('text').value;
+    const tl = buildTimeline(text, unit);
+    if (tl.length < 2) { info.textContent = '沒有可以傳的字元。'; return; }
+    const secs = Math.round(tl.reduce((a, s) => a + s.ms, 0) / 100) / 10;
+    info.textContent = '傳送中，共約 ' + secs + ' 秒。';
+    play(tl);
+  };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+# 用法（在 final/ 底下執行）：
+#   make            跑全部 testbench 與頂層編譯檢查
+#   make link       只跑某一個（codec typer vga_sync pixel vga_top uart link light_filter optical chess web）
+#   make lint       只檢查各頂層能不能編譯
+#   make clean      清掉 sim/build 與 sim/waves 的產物
+# 需要 Icarus Verilog（iverilog / vvp）。波形存在 sim/waves/，可用 GTKWave 開。
+
+IVFLAGS = -g2005 -Wall -Wno-timescale
+BUILD   = sim/build
+WAVES   = sim/waves
+
+MORSE_ENC := rtl/morse/morse_encode.v
+MORSE_DEC := rtl/morse/morse_decode.v
+FSM       := rtl/morse/morse_entry_fsm.v
+BTN       := rtl/input/button_cond.v
+DISP      := rtl/display/seg7_char.v rtl/display/text_buffer.v
+UART      := rtl/uart/uart_rx.v rtl/uart/uart_tx.v
+VGA       := rtl/vga/vga_sync.v rtl/vga/pixel_test_gen.v
+
+# 打字機與通訊頂層共用的子模組
+TYPER_SRC := rtl/top/morse_typer_top.v $(BTN) $(FSM) $(DISP) $(MORSE_DEC)
+LINK_SRC  := rtl/top/morse_link_top.v $(UART) $(BTN) $(FSM) $(DISP) $(MORSE_DEC)
+
+OPTICAL   := rtl/optical/light_filter.v rtl/optical/ms_tick.v rtl/optical/morse_rx_fsm.v
+CHESS_SRC := rtl/top/vga_chess_top.v rtl/vga/vga_sync.v rtl/vga/chess_gen.v
+OPT_SRC   := rtl/top/morse_optical_rx_top.v $(OPTICAL) $(MORSE_DEC) $(DISP)
+
+.PHONY: all lint clean codec typer vga_sync pixel vga_top uart link light_filter optical chess web
+
+all: codec typer vga_sync pixel vga_top uart link light_filter optical chess web lint
+
+# 編譯 -> 在 sim/waves 底下執行（vcd 會存在那裡）-> 印出 PASS/FAIL -> 有 FAIL 就讓 make 失敗
+define RUN
+@mkdir -p $(BUILD) $(WAVES)
+@iverilog $(IVFLAGS) -o $(BUILD)/$@.out $^
+@cd $(WAVES) && vvp $(CURDIR)/$(BUILD)/$@.out > $(CURDIR)/$(BUILD)/$@.log
+@grep -E 'PASS|FAIL' $(BUILD)/$@.log | sed 's/^/[$@] /'
+@! grep -q FAIL $(BUILD)/$@.log
+endef
+
+codec: tb/tb_morse_codec.v $(MORSE_ENC) $(MORSE_DEC)
+	$(RUN)
+
+typer: tb/tb_morse_typer.v $(TYPER_SRC)
+	$(RUN)
+
+vga_sync: tb/tb_vga_sync.v rtl/vga/vga_sync.v
+	$(RUN)
+
+pixel: tb/tb_pixel_test_gen.v rtl/vga/pixel_test_gen.v
+	$(RUN)
+
+vga_top: tb/tb_vga_test_top.v rtl/top/vga_test_top.v $(VGA)
+	$(RUN)
+
+uart: tb/tb_uart.v $(UART)
+	$(RUN)
+
+link: tb/tb_morse_link.v $(LINK_SRC)
+	$(RUN)
+
+light_filter: tb/tb_light_filter.v rtl/optical/light_filter.v
+	$(RUN)
+
+optical: tb/tb_morse_optical_rx.v $(OPT_SRC)
+	$(RUN)
+
+chess: tb/tb_vga_chess.v $(CHESS_SRC)
+	$(RUN)
+
+# 手機端網頁：摩斯表要和 Verilog 編碼表一致，時間軸符合 ITU 規則
+web:
+	@node tools/test_morse_flash.js
+
+# 各個可以當 Quartus Top-level entity 的頂層：確認編譯得過、沒有警告
+lint:
+	@mkdir -p $(BUILD)
+	@iverilog $(IVFLAGS) -s morse_typer_top -o $(BUILD)/lint_typer.out $(TYPER_SRC)
+	@iverilog $(IVFLAGS) -s morse_bt_top    -o $(BUILD)/lint_bt.out    rtl/top/morse_bt_top.v   $(LINK_SRC)
+	@iverilog $(IVFLAGS) -s morse_wire_top  -o $(BUILD)/lint_wire.out  rtl/top/morse_wire_top.v $(LINK_SRC)
+	@iverilog $(IVFLAGS) -s vga_test_top    -o $(BUILD)/lint_vga.out   rtl/top/vga_test_top.v   $(VGA)
+	@iverilog $(IVFLAGS) -s morse_optical_rx_top -o $(BUILD)/lint_optical.out $(OPT_SRC)
+	@iverilog $(IVFLAGS) -s vga_chess_top -o $(BUILD)/lint_chess.out $(CHESS_SRC)
+	@echo "[lint] 6 top-levels compile OK"
+
+clean:
+	rm -rf $(BUILD) $(WAVES)/*.vcd
