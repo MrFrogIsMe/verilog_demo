@@ -41,7 +41,7 @@
 5. **光學接收機**：`light_filter`、`ms_tick`、`morse_rx_fsm`、`morse_optical_rx_top`。
 6. **手機端網頁** `tools/morse_flash.html`，並在 Chromium 實測閃爍時間。
 7. 檔案整理成 `rtl/`、`tb/`、`tools/`、`sim/`、`docs/`，加 Makefile（`make` 跑全部，263 項 Verilog 檢查加 87 項網頁檢查）。
-8. 2026/12/04 加入 VGA 滿版棋盤 `vga_chess_top` 與 Quartus 專案 `quartus/vga_chess/`（腳位已填，尚未用 Quartus 編譯、未上板）。
+8. 2026/12/04 加入 VGA 滿版棋盤 `vga_chess_top` 與 Quartus 專案 `quartus/vga_chess/`（腳位已填）。使用者回報 2026/12/04 在 DE10-Lite 上燒錄成功，VGA 螢幕有畫面。
 
 使用者自己改過 `morse_encode.v`（把字母的位元寬度寫成 6 位元的零填充），
 我之後把位寬前綴統一成 `6'b` 以消除編譯警告，功能不變。
@@ -52,6 +52,12 @@
 - 前導用 8 個點，同時是同步標記（超過 5 個符號就丟掉，不輸出字元）。
 - 空白延後到下一個字母開始才輸出，否則七段只有 5 格，`HELLO` 結尾的空白會把 H 擠掉。
 - 數位輸出的模組無法由 FPGA 校準門檻，靠模組上的可變電阻調。
+
+## HC-05 與手機網頁（2026/12/05）
+
+- 手機網頁（公開 repo `dino-web`）經 Web Serial 連 HC-05，自迴路實測，9600 baud：16 bytes 50/50 收回，來回中位數 117 ms；343 bytes 50/50，中位數 514 ms。
+- 手機選擇視窗清單是空的時候，重新配對 HC-05 並開啟 Chrome 權限後解決。
+- 新增 `hc05_at_top`（`hc05_at_tx`、`hc05_resp`）：KEY1 送 AT 指令，SW1..0 選指令，七段顯示回覆。`tb_hc05_at` 20 項通過，尚未上板。
 
 ## 尚未驗證，需要上板或實測確認
 
