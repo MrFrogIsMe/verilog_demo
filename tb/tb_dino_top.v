@@ -3,7 +3,7 @@
 // Testbench: dino_top（整合）
 // 假的 HC-05 用真的 UART 位元送剪影幀：站著 17 幀、往上 4 列 2 幀。
 // 檢查：開機 reset、開始畫面的幾個像素、每幀都有 ACK、FPGA 自己判斷出跳躍、
-// 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與大剪影（SW2）、8x8 格子（SW0）、
+// 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與偵測線、SW1 關小視窗、
 // KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 給網頁、七段顯示最高分。
 module tb_dino_top;
 
@@ -108,8 +108,7 @@ module tb_dino_top;
         end
     endtask
 
-    reg [11:0] c, c2;
-    reg        g_on;
+    reg [11:0] c;
     integer i;
     initial begin
         repeat (300) @(negedge clk);
@@ -138,22 +137,15 @@ module tb_dino_top;
         sample(56, 76, c);   check(c == PERSON, "silhouette drawn in the small window");
         sample(121, 201, c); check(c != RED,    "start message gone while running");
 
-        // ---- SW2 大剪影：身體第 20 欄、第 30 列在 x 320..327、y 240..247 ----
-        @(negedge clk) SW[2] = 1'b1;
-        frames(1);
-        sample(322, 242, c); g_on = dut.u_render.ghost_on;
-        check(g_on, "SW2 draws the big shadow");
-        @(negedge clk) SW[2] = 1'b0;
-        frames(1);
-        sample(322, 242, c); check(!dut.u_render.ghost_on, "shadow off again");
+        // ---- 偵測線：最後兩幀站在第 6 列，重心第 25.5 列 -> 綠線在第 25 列（y 66..67）----
+        check(dut.u_jump.cur_ok && dut.u_jump.cur_row == 25, "centroid row for the green line");
+        sample(20, 66, c);   check(c == 12'h4C4, "green centroid line in the window");
 
-        // ---- SW0：同一個 8x8 格子顏色一樣，SW1 關掉小視窗 ----
-        @(negedge clk) SW[1:0] = 2'b11;
+        // ---- SW1 關掉小視窗 ----
+        @(negedge clk) SW[1] = 1'b1;
         frames(1);
-        sample(296, 296, c); sample(303, 303, c2);
-        check(c == c2, "SW0: one 8x8 cell is one color");
         sample(56, 76, c);   check(c != PERSON && c != WIN_BG, "SW1 hides the small window");
-        @(negedge clk) SW[1:0] = 2'b00;
+        @(negedge clk) SW[1] = 1'b0;
 
         // ---- KEY0 重開一局 ----
         frames(7);

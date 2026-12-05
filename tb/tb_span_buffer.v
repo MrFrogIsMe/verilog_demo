@@ -12,13 +12,12 @@ module tb_span_buffer;
     reg  [5:0] wdata = 6'd0;
     reg        commit = 1'b0;
     reg        swap_tick = 1'b0;
-    reg  [5:0] row = 6'd0, row_b = 6'd0;
-    wire [5:0] left, right, left_b, right_b;
+    reg  [5:0] row = 6'd0;
+    wire [5:0] left, right;
 
     span_buffer dut (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
-        .commit(commit), .swap_tick(swap_tick), .row(row), .left(left), .right(right),
-        .row_b(row_b), .left_b(left_b), .right_b(right_b));
+        .commit(commit), .swap_tick(swap_tick), .row(row), .left(left), .right(right));
 
     always #10 clk = ~clk;
 
@@ -46,9 +45,9 @@ module tb_span_buffer;
     task pulse_commit;  begin @(negedge clk) commit = 1'b1;    @(negedge clk) commit = 1'b0;    end endtask
     task pulse_swap;    begin @(negedge clk) swap_tick = 1'b1; @(negedge clk) swap_tick = 1'b0; end endtask
 
-    // 讀第 r 列（同步讀，等一個時脈）；第二個埠同時讀第 59 - r 列
+    // 讀第 r 列（同步讀，等一個時脈）
     task read_row(input integer r);
-        begin @(negedge clk) begin row = r; row_b = 59 - r; end @(negedge clk); end
+        begin @(negedge clk) row = r; @(negedge clk); end
     endtask
 
     // k >= 0：60 列都要和幀 k 一樣；k < 0：60 列都要是空的（0x3F）
@@ -60,9 +59,8 @@ module tb_span_buffer;
             for (r = 0; r < 60; r = r + 1) begin
                 read_row(r);
                 if (k < 0) begin
-                    if (left !== 6'h3F || right !== 6'h3F || left_b !== 6'h3F || right_b !== 6'h3F) ok = 1'b0;
-                end else if (left !== (r + k) % 30 || right !== (r + k) % 30 + 5 ||
-                             left_b !== (59 - r + k) % 30 || right_b !== (59 - r + k) % 30 + 5) begin
+                    if (left !== 6'h3F || right !== 6'h3F) ok = 1'b0;
+                end else if (left !== (r + k) % 30 || right !== (r + k) % 30 + 5) begin
                     ok = 1'b0;
                 end
             end

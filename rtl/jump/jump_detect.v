@@ -7,14 +7,19 @@
 //     ^              ^                                │
 //     └─沒人（任何狀態）  └────────── 在空中超過 MAX_AIR 幀 ┘
 //
-//   STAND：上升 > 身高/16（約 6%）連續 CONFIRM 幀 -> AIR，jump 拉高一個時脈
+//   STAND：上升 > 身高 x 3/64（約 4.7%）連續 CONFIRM 幀 -> AIR，jump 拉高一個時脈
 //          沒跳時，基準每幀往目前位置靠近 1/16，跟上慢慢的移動
 //   AIR  ：上升 < 身高/32（約 3%）才算落地，才能再跳下一次
 //
-// 門檻都是 2 的次方，用移位實作，不需要乘法器。
+// 門檻用移位相加（1/32 + 1/64），不需要乘法器。
+// 2026/12/05 上板實測跳了常常沒反應，門檻從 1/16 降到 3/64、CONFIRM 從 2 改成 1。
+//
+// 畫線用的輸出（列號，0..59，給左上剪影小視窗）：
+//   base_row 站姿基準（紅）、thr_row 起跳門檻（黃）、cur_row 目前重心（綠）
+//   ref_ok = 站立或跳起時基準和門檻才有意義；cur_ok = 畫面裡有人
 module jump_detect #(
     parameter MIN_PIXELS = 40,   // 少於這麼多格視為畫面裡沒有人
-    parameter CONFIRM    = 2,
+    parameter CONFIRM    = 1,
     parameter MAX_AIR    = 45
 )(
     input  wire        clk,
@@ -26,7 +31,12 @@ module jump_detect #(
     input  wire [5:0]  bottom,
     output reg         jump,
     output reg  [1:0]  phase,
-    output reg  [7:0]  jumps
+    output reg  [7:0]  jumps,
+    output wire [5:0]  base_row,
+    output wire [5:0]  thr_row,
+    output reg  [5:0]  cur_row,
+    output wire        ref_ok,
+    output reg         cur_ok
 );
 
     localparam [1:0] NONE = 2'd0, CALIB = 2'd1, STAND = 2'd2, AIR = 2'd3;
@@ -55,7 +65,8 @@ module jump_detect #(
     wire signed [15:0] rise     = $signed({2'b00, base_y}) - $signed({2'b00, cy8});
     wire signed [15:0] dy       = -rise;
     wire signed [15:0] dh       = $signed({2'b00, h8}) - $signed({2'b00, base_h});
-    wire signed [15:0] rise_thr = $signed({6'd0, base_h[13:4]});
+    wire [13:0]        thr_q8   = {5'd0, base_h[13:5]} + {6'd0, base_h[13:6]};   // 身高 x 3/64
+    wire signed [15:0] rise_thr = $signed({2'b00, thr_q8});
     wire signed [15:0] land_thr = $signed({7'd0, base_h[13:5]});
 
     // 往目前位置靠近 1/16。取位元的結果是無號數，負數要自己補符號位元。
@@ -63,6 +74,11 @@ module jump_detect #(
     wire [13:0] base_h_next = base_h + {{2{dh[15]}}, dh[15:4]};
     wire [17:0] cal_y_sum   = cal_y + cy8;
     wire [17:0] cal_h_sum   = cal_h + h8;
+
+    wire [13:0] thr_y = base_y - thr_q8;
+    assign base_row = base_y[13:8];
+    assign thr_row  = thr_y[13:8];
+    assign ref_ok   = (phase == STAND) || (phase == AIR);
 
     always @(posedge clk) begin
         if (rst) begin
@@ -79,6 +95,8 @@ module jump_detect #(
             frames    <= 5'd0;
             above     <= 2'd0;
             air       <= 7'd0;
+            cur_row   <= 6'd0;
+            cur_ok    <= 1'b0;
         end else begin
             jump      <= 1'b0;
             div_start <= 1'b0;
@@ -86,6 +104,7 @@ module jump_detect #(
             if (stats_valid && !waiting) begin
                 if (count < MIN_PIXELS || bottom < top) begin
                     phase <= NONE;               // 沒人：重來，但保留次數
+                    cur_ok <= 1'b0;
                     above <= 2'd0;
                     air   <= 7'd0;
                 end else begin
@@ -97,6 +116,8 @@ module jump_detect #(
 
             if (waiting && div_done) begin
                 waiting <= 1'b0;
+                cur_row <= cy8[13:8];
+                cur_ok  <= 1'b1;
                 case (phase)
                     NONE: begin
                         phase  <= CALIB;

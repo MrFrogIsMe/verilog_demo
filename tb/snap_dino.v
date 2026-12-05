@@ -1,16 +1,15 @@
 `timescale 1ns/1ps
 // 不是 testbench：把 dino_render 的幾種畫面存成文字（每列 640 個 3 位 16 進位），
 // 再由 tools/ppm_to_png.py 轉成 PNG。用法：make snap，圖在 sim/snap/。
-//   ready      開始畫面（4x4、左上小視窗）
-//   run        遊戲中，雪人在空中
+//   ready      開始畫面，左上小視窗有剪影和三條線（紅基準、黃門檻、綠重心）
+//   run        遊戲中，雪人在空中，綠線高過黃線
 //   over       撞到
-//   run_big    同 run，每格 8x8（SW0）
-//   run_ghost  同 run，關小視窗（SW1）、開大剪影（SW2）
 //   countdown  KEY1 倒數拍背景
 module snap_dino;
     reg clk = 1'b0;
     reg [9:0] x, y;
-    reg big, win, ghost, cap;
+    reg win, cap;
+    reg [5:0] cur;
     reg [1:0] state; reg [7:0] h; reg [1:0] pose;
     reg signed [10:0] xa, xb; reg ona, onb, ta, tb;
     reg [19:0] score, hi; reg [9:0] scroll; reg [7:0] bg_off; reg [9:0] snow_t;
@@ -28,13 +27,13 @@ module snap_dino;
     endfunction
 
     wire [12:0] bg_addr; wire [1:0] bg_sel; wire [3:0] bg_idx;
-    wire [5:0]  win_row, ghost_row;
-    wire [11:0] wspan = person(win_row), gspan = person(ghost_row);
+    wire [5:0]  win_row;
+    wire [11:0] wspan = person(win_row);
     wire [3:0]  r, g, b;
 
     bg_rom u_bg (.clk(clk), .addr(bg_addr), .sel(bg_sel), .idx(bg_idx));
 
-    dino_render u (.big_px(big), .show_win(win), .show_ghost(ghost),
+    dino_render u (.show_win(win),
         .x(x), .y(y), .video_on(x < 640 && y < 480),
         .state(state), .dino_h(h), .pose(pose),
         .obst_x_a(xa), .obst_on_a(ona), .obst_type_a(ta),
@@ -43,7 +42,7 @@ module snap_dino;
         .cap_active(cap), .cap_digit(2'd3),
         .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
         .win_row(win_row), .win_left(wspan[11:6]), .win_right(wspan[5:0]),
-        .ghost_row(ghost_row), .ghost_left(gspan[11:6]), .ghost_right(gspan[5:0]),
+        .base_row(6'd34), .thr_row(6'd32), .cur_row(cur), .ref_ok(1'b1), .cur_ok(1'b1),
         .r(r), .g(g), .b(b));
 
     integer f;
@@ -62,18 +61,14 @@ module snap_dino;
     endtask
 
     initial begin
-        big = 0; win = 1; ghost = 0; cap = 0;
+        win = 1; cap = 0; cur = 6'd34;
         state = 0; h = 0; pose = 0; ona = 0; onb = 0; xa = 0; xb = 0; ta = 0; tb = 1;
         score = 0; hi = 20'h00123; scroll = 0; bg_off = 0; snow_t = 0;
         shot("ready.txt");
         state = 1; h = 90; pose = 0; ona = 1; xa = 260; onb = 1; xb = 500;
-        score = 20'h00045; scroll = 37; bg_off = 40; snow_t = 200;
+        score = 20'h00045; scroll = 37; bg_off = 40; snow_t = 200; cur = 6'd29;
         shot("run.txt");
-        big = 1;
-        shot("run_big.txt");
-        big = 0; win = 0; ghost = 1;
-        shot("run_ghost.txt");
-        win = 1; ghost = 0;
+        cur = 6'd34;
         state = 2; h = 0; pose = 3; xa = 150; xb = 430; score = 20'h00078;
         shot("over.txt");
         state = 0; pose = 0; ona = 0; onb = 0; cap = 1;

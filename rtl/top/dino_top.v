@@ -1,15 +1,13 @@
 // dino_top: 真人跳躍控制的雪地跑酷（docs/design.md 第 9、10 節）。
 //
-//   網頁 --HC-05--> uart_rx -> frame_rx -> span_buffer -> 剪影小視窗 / 大剪影
+//   網頁 --HC-05--> uart_rx -> frame_rx -> span_buffer -> 左上剪影小視窗（加上偵測的三條線）
 //                                       -> frame_stats -> jump_detect --+
 //   SW9 開著時的 KEY1（沒有鏡頭時測試用）------------------------------+-> dino_game -> dino_render -> VGA
 //   KEY1 -> bg_capture（倒數 3 秒）-> uart_tx 送 0x42 給網頁 -> 網頁拍背景
 //
 //   KEY0     開新的一局（任何時候按都重來，最高分保留）
 //   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
-//   SW0      1 = 每格 8x8（0 = 4x4）
 //   SW1      1 = 關掉左上剪影小視窗
-//   SW2      1 = 開大剪影（玩家影子映在雪地上）
 //   SW9      1 = KEY1 當跳躍鍵
 //   HEX4..0  最高分
 //   LEDR1..0 偵測狀態：0 沒人、1 校正中、2 站立、3 跳起
@@ -95,13 +93,15 @@ module dino_top #(
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad),
         .valid(st_valid), .count(st_count), .sum_y(st_sum), .top(st_top), .bottom(st_bottom));
 
-    wire       body_jump;
+    wire       body_jump, ref_ok, cur_ok;
     wire [1:0] phase;
     wire [7:0] jumps;
+    wire [5:0] base_row, thr_row, cur_row;
 
     jump_detect u_jump (
         .clk(clk), .rst(rst), .stats_valid(st_valid), .count(st_count), .sum_y(st_sum),
-        .top(st_top), .bottom(st_bottom), .jump(body_jump), .phase(phase), .jumps(jumps));
+        .top(st_top), .bottom(st_bottom), .jump(body_jump), .phase(phase), .jumps(jumps),
+        .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok));
 
     // ---- 畫面時序、倒數拍背景 ----
     wire       video_on, frame_tick;
@@ -185,16 +185,15 @@ module dino_top #(
 
     bg_rom u_bg (.clk(clk), .addr(bg_addr), .sel(bg_sel), .idx(bg_idx));
 
-    wire [5:0] win_row, win_left, win_right, ghost_row, ghost_left, ghost_right;
+    wire [5:0] win_row, win_left, win_right;
 
     span_buffer u_buf (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
         .commit(good), .swap_tick(frame_tick),
-        .row(win_row), .left(win_left), .right(win_right),
-        .row_b(ghost_row), .left_b(ghost_left), .right_b(ghost_right));
+        .row(win_row), .left(win_left), .right(win_right));
 
     dino_render u_render (
-        .big_px(sw_s[0]), .show_win(!sw_s[1]), .show_ghost(sw_s[2]),
+        .show_win(!sw_s[1]),
         .x(x), .y(y), .video_on(video_on),
         .state(state), .dino_h(dino_h), .pose(pose),
         .obst_x_a(oxa), .obst_on_a(ona), .obst_type_a(ota),
@@ -203,7 +202,7 @@ module dino_top #(
         .cap_active(cap_active), .cap_digit(cap_digit),
         .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
         .win_row(win_row), .win_left(win_left), .win_right(win_right),
-        .ghost_row(ghost_row), .ghost_left(ghost_left), .ghost_right(ghost_right),
+        .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok),
         .r(VGA_R), .g(VGA_G), .b(VGA_B));
 
     // ---- 狀態燈與七段 ----

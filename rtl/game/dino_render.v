@@ -1,24 +1,21 @@
 // dino_render: 依遊戲狀態算出目前像素的顏色（組合邏輯，背景 ROM 在外面）。
 //
-// 像素風：遊戲畫面以 4x4 為一格（big_px = 1 時 8x8）。先把 x、y 對齊到格子（px、py），
+// 像素風：遊戲畫面以 4x4 為一格。先把 x、y 對齊到格子（px、py），
 // 背景、角色、障礙物、雪花都用 px、py 查，一整格就是同一個顏色。文字和剪影不對齊。
 //
 //   圖層（前到後）：剪影小視窗、文字、角色、障礙物、雪花、地面花紋、背景
-//   大剪影（show_ghost）：把背景那幾層調暗一半，像玩家的影子映在雪地上，角色和障礙物蓋在上面
 //
 //   背景：bg_rom 160x120 格；地面以上每 tick 往左捲（bg_off），地面以下不捲
 //   角色：x 96..191，y = 304 - 高度 起 96 列（24x24 放大 4 倍）
 //   障礙物：y 328..399，x 從 obst_x 起 40 寬（10x18 放大 4 倍），type 0 樹、1 禮物
 //   雪花：用格子座標做雜湊，約 1/64 的格子有雪，隨 snow_t 往左下飄
 //   文字：5x7 字型放大 4 倍，每字 32 像素寬；訊息底下墊白色方塊
-//   剪影小視窗：x 16..95、y 16..135，40x60 格每格 2x2（第一個讀取埠）
-//   大剪影：x 160..479、y 0..479，40x60 格每格 8x8（第二個讀取埠）
+//   剪影小視窗：x 16..95、y 16..135，40x60 格每格 2x2；上面畫三條橫線（和網頁一樣）：
+//              紅 = 站姿基準、黃 = 起跳門檻、綠 = 目前重心；綠線高過黃線就算起跳
 //
 // 位置換算全部用加減和移位，常數乘法只有雪花的雜湊。
 module dino_render (
-    input  wire              big_px,      // 1 = 每格 8x8
     input  wire              show_win,    // 剪影小視窗
-    input  wire              show_ghost,  // 大剪影
     input  wire [9:0]        x,
     input  wire [9:0]        y,
     input  wire              video_on,
@@ -41,12 +38,14 @@ module dino_render (
     output wire [12:0]       bg_addr,     // 給 bg_rom
     output wire [1:0]        bg_sel,
     input  wire [3:0]        bg_idx,      // bg_rom 讀回來的顏色編號
-    output wire [5:0]        win_row,     // 給 span_buffer 第一個讀取埠
+    output wire [5:0]        win_row,     // 給 span_buffer
     input  wire [5:0]        win_left,
     input  wire [5:0]        win_right,
-    output wire [5:0]        ghost_row,   // 第二個讀取埠
-    input  wire [5:0]        ghost_left,
-    input  wire [5:0]        ghost_right,
+    input  wire [5:0]        base_row,    // jump_detect 的三條線（列號）
+    input  wire [5:0]        thr_row,
+    input  wire [5:0]        cur_row,
+    input  wire              ref_ok,      // 紅、黃線有效
+    input  wire              cur_ok,      // 綠線有效
     output wire [3:0]        r,
     output wire [3:0]        g,
     output wire [3:0]        b
@@ -58,15 +57,16 @@ module dino_render (
     localparam [3:0] C_OUTLINE = 4'd1, C_SNOW = 4'd2, C_SHADE = 4'd3, C_RED = 4'd6,
                      C_DKGREEN = 4'd10, C_SHADOW = 4'd15;
 
-    localparam [11:0] BLACK = 12'h000, WIN_BG = 12'h335, PERSON = 12'hFFF, GHOST = 12'h678;
+    localparam [11:0] BLACK = 12'h000, WIN_BG = 12'h335, PERSON = 12'hFFF,
+                      LINE_BASE = 12'hE33, LINE_THR = 12'hFD3, LINE_CUR = 12'h4C4;
 
     localparam [9:0] PLAYER_X = 10'd96, GROUND = 10'd400, OBST_TOP = 10'd328;
     localparam [9:0] SCORE_X = 10'd176, SCORE_Y = 10'd20;   // 14 字 x 32 = 448
     localparam [9:0] MSG_Y = 10'd200;
 
     // ---- 對齊格子 ----
-    wire [9:0] px = big_px ? {x[9:3], 3'b000} : {x[9:2], 2'b00};
-    wire [9:0] py = big_px ? {y[9:3], 3'b000} : {y[9:2], 2'b00};
+    wire [9:0] px = {x[9:2], 2'b00};
+    wire [9:0] py = {y[9:2], 2'b00};
     wire [7:0] cx = px[9:2];    // 0..159
     wire [6:0] cy = py[8:2];    // 0..119
 
@@ -177,7 +177,6 @@ module dino_render (
                            speck       ? (gh[20] ? C_SHADE : C_SHADOW) :
                            flake       ? C_SNOW :
                                          bg_idx;
-    wire       sprite_on = (player_px != 4'd0) || (obst_px_a != 4'd0) || (obst_px_b != 4'd0);
 
     always @(*) begin
         if (text_on)
@@ -194,18 +193,6 @@ module dino_render (
             pal_idx = scene_idx;
     end
 
-    // ---- 大剪影：背景那幾層和 GHOST 色各取一半 ----
-    wire [9:0] gwx = x - 10'd160;
-    wire [5:0] gcol = gwx[8:3];
-    assign ghost_row = y[8:3];
-    wire       in_ghost_area = show_ghost && (x >= 10'd160) && (gwx < 10'd320) && (y < 10'd480);
-    wire       ghost_on = in_ghost_area && !text_on && !in_msg_box && !sprite_on &&
-                          (ghost_left <= 6'd39) && (ghost_right <= 6'd39) &&
-                          (ghost_left <= gcol) && (gcol <= ghost_right);
-    wire [11:0] half_a = {1'b0, pal_rgb[11:9], 1'b0, pal_rgb[7:5], 1'b0, pal_rgb[3:1]};
-    wire [11:0] half_b = {1'b0, GHOST[11:9], 1'b0, GHOST[7:5], 1'b0, GHOST[3:1]};
-    wire [11:0] scene_rgb = ghost_on ? half_a + half_b : pal_rgb;
-
     // ---- 剪影小視窗 ----
     wire [9:0] wx = x - 10'd16;
     wire [9:0] wy = y - 10'd16;
@@ -214,11 +201,18 @@ module dino_render (
     assign win_row = wy[6:1];
     wire       win_on = in_win && (win_left <= 6'd39) && (win_right <= 6'd39) &&
                         (win_left <= wcol) && (wcol <= win_right);
+    // 線畫在剪影上面；三條重疊時綠線優先（看得到目前重心最重要）
+    wire       on_cur  = in_win && cur_ok && (win_row == cur_row);
+    wire       on_thr  = in_win && ref_ok && (win_row == thr_row);
+    wire       on_base = in_win && ref_ok && (win_row == base_row);
 
     wire [11:0] rgb = !video_on ? BLACK
+                    : on_cur    ? LINE_CUR
+                    : on_thr    ? LINE_THR
+                    : on_base   ? LINE_BASE
                     : win_on    ? PERSON
                     : in_win    ? WIN_BG
-                    : scene_rgb;
+                    : pal_rgb;
 
     assign {r, g, b} = rgb;
 
