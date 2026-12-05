@@ -74,7 +74,7 @@ module tb_dino_game;
         if (on1b && c1b == 11'sd640) begin if (t1b) seen_gift <= 1'b1; else seen_tree <= 1'b1; end
     end
 
-    integer i, peak, air, neg, last_x, passed;
+    integer i, peak, air, neg, last_x, passed, top;
     reg     step_ok;
     initial begin
         $dumpfile("tb_dino_game.vcd");
@@ -89,14 +89,16 @@ module tb_dino_game;
         // ---- 開始與跳躍物理（g0）----
         press; do_tick;
         check(st0 == RUN && h0 == 16, "jump starts the game and the dino jumps");
-        peak = h0; air = 1; neg = 0;
+        peak = h0; air = 1; neg = 0; top = 0;
         press;                                    // 空中再跳不理
         while (h0 != 0 && air < 100) begin
             do_tick; air = air + 1;
             if (h0 > peak) peak = h0;
+            if (h0 == 136) top = top + 1;
         end
         check(peak == 136, "jump peak is 136 px");
-        check(air == 33, "air time is 33 ticks");
+        check(air == 39, "air time is 39 ticks (6 at the top)");
+        check(top == 8, "stays at the peak for 8 ticks (2 + hang 6)");
         check(pose0 != 0, "running pose once back on the ground");
         ticks(7);
         last_x = pose0;
@@ -105,7 +107,7 @@ module tb_dino_game;
 
         // ---- 分數（BCD）與加速 ----
         ticks(600);
-        // 開局後共約 646 tick（跳 33 + 走 13 + 600），646 / 6 約 107
+        // 開局後共約 652 tick（跳 39 + 走 13 + 600），652 / 6 約 108
         check(sc0 >= 20'h00100 && sc0 <= 20'h00110, "score counts in BCD, 1 per 6 ticks");
         check(sp0 == 4'd7, "speed goes up after 100 points");
         check(sc0[3:0] <= 4'd9 && sc0[7:4] <= 4'd9 && sc0[11:8] <= 4'd9, "score digits stay 0..9");

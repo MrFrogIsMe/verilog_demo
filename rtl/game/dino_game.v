@@ -7,7 +7,9 @@
 // 障礙物 40x72（10x18 放大 4 倍，樹或禮物，生出來時隨機選），兩個欄位輪流用，
 // 從 x = 640 往左移，每 tick 移 speed 像素。
 //
-// 跳躍：初速 JUMP_V 像素/tick，每 tick 減 1（重力）。JUMP_V = 16 時最高 136 像素、空中 33 tick。
+// 跳躍：初速 JUMP_V 像素/tick，每 tick 減 1（重力），到最高點停 HANG 個 tick 再落下。
+//       JUMP_V = 16、HANG = 6 時最高 136 像素、空中 39 tick（0.65 秒）。
+//       2026/12/06 使用者覺得太難，加了最高點停留（原本空中 33 tick），高度不變。
 // 分數：每 6 tick 加 1，用 BCD 存（5 位數），畫面和七段直接顯示不用換算；每 100 分加速 1。
 // 碰撞：角色和障礙物的外框各往內縮一點再比，比較不會沒碰到卻死掉。
 //
@@ -15,6 +17,7 @@
 module dino_game #(
     parameter CACTI       = 1,    // 0 = 不出仙人掌（testbench 測分數和物理用）
     parameter JUMP_V      = 16,
+    parameter HANG        = 6,    // 最高點停留幾個 tick
     parameter START_SPEED = 6,
     parameter MAX_SPEED   = 12
 )(
@@ -49,6 +52,7 @@ module dino_game #(
 
     reg               jump_req, restart_req;
     reg  signed [6:0] vel;
+    reg  [3:0]        hang_t;     // 這次跳躍在最高點已經停了幾個 tick
     reg  [2:0]        score_div, leg_div;
     reg               run_frame;
     reg  [6:0]        spawn_t;
@@ -83,6 +87,7 @@ module dino_game #(
     reg  signed [9:0] h_sum;
     reg  [7:0]        n_h, cur_h;
     reg  signed [6:0] n_vel;
+    reg  [3:0]        n_hang;
     reg  signed [10:0] n_xa, n_xb;
     reg               n_ona, n_onb, n_ta, n_tb;
     reg  [6:0]        n_spawn;
@@ -100,9 +105,13 @@ module dino_game #(
         n_vel = starting ? 7'sd0 : vel;
         if ((starting || state == RUN) && want_jump && cur_h == 8'd0 && n_vel == 7'sd0)
             n_vel = JUMP_V;
+        n_hang = (starting || cur_h == 8'd0) ? 4'd0 : hang_t;
         h_sum = $signed({2'b00, cur_h}) + n_vel;
         if (n_vel == 7'sd0 && cur_h == 8'd0) begin
             n_h = 8'd0;
+        end else if (n_vel == 7'sd0 && n_hang != HANG) begin
+            n_h    = cur_h;              // 最高點：速度 0，先停一下
+            n_hang = n_hang + 4'd1;
         end else if (h_sum <= 10'sd0) begin
             n_h   = 8'd0;
             n_vel = 7'sd0;
@@ -146,6 +155,7 @@ module dino_game #(
             state     <= READY;
             dino_h    <= 8'd0;
             vel       <= 7'sd0;
+            hang_t    <= 4'd0;
             cact_x_a  <= SPAWN_X;
             cact_x_b  <= SPAWN_X;
             cact_on_a <= 1'b0;
@@ -175,6 +185,7 @@ module dino_game #(
                 if (state == RUN || starting) begin
                     dino_h    <= n_h;
                     vel       <= n_vel;
+                    hang_t    <= n_hang;
                     cact_x_a  <= n_xa;
                     cact_x_b  <= n_xb;
                     cact_on_a <= n_ona;
