@@ -27,7 +27,7 @@ AT_SRC    := rtl/top/hc05_at_top.v rtl/uart/hc05_at_tx.v rtl/uart/hc05_resp.v \
              $(UART) rtl/input/button_cond.v rtl/display/seg7_char.v
 SIL       := rtl/silhouette/frame_rx.v rtl/silhouette/span_buffer.v rtl/silhouette/silhouette_gen.v
 SIL_SRC   := rtl/top/silhouette_top.v $(SIL) $(UART) rtl/vga/vga_sync.v rtl/display/seg7_char.v
-JUMP      := rtl/jump/frame_stats.v rtl/jump/divider.v rtl/jump/jump_detect.v
+JUMP      := rtl/jump/frame_stats.v rtl/jump/jump_detect.v
 GAME      := rtl/game/dino_game.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v \
              rtl/game/bg_capture.v
 DINO_SRC  := rtl/top/dino_top.v $(GAME) $(JUMP) $(SIL) $(UART) rtl/vga/vga_sync.v \
@@ -95,7 +95,7 @@ divider: tb/tb_divider.v rtl/jump/divider.v
 frame_stats: tb/tb_frame_stats.v rtl/jump/frame_stats.v
 	$(RUN)
 
-jump_detect: tb/tb_jump_detect.v rtl/jump/jump_detect.v rtl/jump/divider.v
+jump_detect: tb/tb_jump_detect.v rtl/jump/jump_detect.v
 	$(RUN)
 
 # 素材：assets/ -> rtl/game/game_rom.v、bg_rom.v（改了素材要跑一次再 commit）

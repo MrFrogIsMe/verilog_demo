@@ -8,7 +8,6 @@ set_global_assignment -name VERILOG_FILE ../../rtl/game/game_rom.v
 set_global_assignment -name VERILOG_FILE ../../rtl/game/bg_rom.v
 set_global_assignment -name VERILOG_FILE ../../rtl/game/bg_capture.v
 set_global_assignment -name VERILOG_FILE ../../rtl/jump/frame_stats.v
-set_global_assignment -name VERILOG_FILE ../../rtl/jump/divider.v
 set_global_assignment -name VERILOG_FILE ../../rtl/jump/jump_detect.v
 set_global_assignment -name VERILOG_FILE ../../rtl/silhouette/frame_rx.v
 set_global_assignment -name VERILOG_FILE ../../rtl/silhouette/span_buffer.v

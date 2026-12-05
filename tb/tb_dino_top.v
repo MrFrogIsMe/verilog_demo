@@ -137,9 +137,9 @@ module tb_dino_top;
         sample(56, 76, c);   check(c == PERSON, "silhouette drawn in the small window");
         sample(121, 201, c); check(c != RED,    "start message gone while running");
 
-        // ---- 偵測線：最後兩幀站在第 6 列，重心第 25.5 列 -> 綠線在第 25 列（y 66..67）----
-        check(dut.u_jump.cur_ok && dut.u_jump.cur_row == 25, "centroid row for the green line");
-        sample(20, 66, c);   check(c == 12'h4C4, "green centroid line in the window");
+        // ---- 偵測線：最後兩幀頭頂在第 6 列 -> 綠線在第 6 列（y 28..29）----
+        check(dut.u_jump.cur_ok && dut.u_jump.cur_row == 6, "head row for the green line");
+        sample(20, 28, c);   check(c == 12'h4C4, "green head line in the window");
 
         // ---- SW1 關掉小視窗 ----
         @(negedge clk) SW[1] = 1'b1;

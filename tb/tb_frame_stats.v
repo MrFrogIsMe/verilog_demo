@@ -2,7 +2,8 @@
 
 // Testbench: frame_stats
 // 模擬 frame_rx 的寫入（waddr 0..119），檢查格數、Σ列號、最上與最下的列；
-// 壞幀不更新、空幀、不合法的邊界（> 39、左 > 右）不算。
+// 壞幀不更新、空幀、不合法的邊界（> 39、左 > 右）不算；
+// 頭頂 head 要連續兩列，頭上方單獨一列的雜點不算。
 module tb_frame_stats;
 
     reg        clk = 1'b0;
@@ -15,11 +16,13 @@ module tb_frame_stats;
     wire        valid;
     wire [11:0] count;
     wire [17:0] sum_y;
-    wire [5:0]  top, bottom;
+    wire [5:0]  top, bottom, head;
+    wire        head_ok;
 
     frame_stats dut (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad),
-        .valid(valid), .count(count), .sum_y(sum_y), .top(top), .bottom(bottom));
+        .valid(valid), .count(count), .sum_y(sum_y), .top(top), .bottom(bottom),
+        .head(head), .head_ok(head_ok));
 
     always #10 clk = ~clk;
 
@@ -73,6 +76,19 @@ module tb_frame_stats;
         check(valids == 1, "one valid pulse per good frame");
         check(count == 400 && sum_y == 10 * (10 + 49) * 40 / 2, "rectangle count and row sum");
         check(top == 10 && bottom == 49, "rectangle top and bottom");
+        check(head_ok && head == 10, "rectangle head row 10");
+
+        // 頭上方第 3 列一條雜點：top 算進去，head 不算
+        fl[3] = 20; fr[3] = 21;
+        write_frame(1'b1);
+        check(top == 3 && head_ok && head == 10, "noise row above the head is skipped");
+
+        // 隔一列的兩條雜點也不算連續
+        clear_frame;
+        fl[5] = 1; fr[5] = 2;
+        fl[7] = 1; fr[7] = 2;
+        write_frame(1'b1);
+        check(!head_ok && head == 0, "no two rows in a row: head_ok low");
 
         // 邊界：第 0 列整列、第 59 列一格，加上兩列不合法的
         clear_frame;
@@ -82,7 +98,7 @@ module tb_frame_stats;
         fl[21] = 5;  fr[21] = 45;   // 超出 39
         write_frame(1'b1);
         check(count == 41 && sum_y == 59, "edge rows counted, invalid rows skipped");
-        check(top == 0 && bottom == 59, "top row 0, bottom row 59");
+        check(top == 0 && bottom == 59 && !head_ok, "top row 0, bottom row 59, no head");
 
         // 壞幀不更新輸出
         clear_frame;
@@ -94,7 +110,7 @@ module tb_frame_stats;
         // 空幀
         clear_frame;
         write_frame(1'b1);
-        check(count == 0 && sum_y == 0, "empty frame has count 0");
+        check(count == 0 && sum_y == 0 && !head_ok, "empty frame has count 0");
 
         // 壞幀之後的好幀從頭算（不累加壞幀的資料）
         clear_frame;

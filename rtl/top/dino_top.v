@@ -8,6 +8,7 @@
 //   KEY0     開新的一局（任何時候按都重來，最高分保留）
 //   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
 //   SW1      1 = 關掉左上剪影小視窗
+//   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
 //   SW9      1 = KEY1 當跳躍鍵
 //   HEX4..0  最高分
 //   LEDR1..0 偵測狀態：0 沒人、1 校正中、2 站立、3 跳起
@@ -86,12 +87,13 @@ module dino_top #(
     // ---- 跳躍偵測 ----
     wire        st_valid;
     wire [11:0] st_count;
-    wire [17:0] st_sum;
-    wire [5:0]  st_top, st_bottom;
+    wire [5:0]  st_head;
+    wire        st_head_ok;
 
     frame_stats u_stats (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad),
-        .valid(st_valid), .count(st_count), .sum_y(st_sum), .top(st_top), .bottom(st_bottom));
+        .valid(st_valid), .count(st_count), .sum_y(), .top(), .bottom(),
+        .head(st_head), .head_ok(st_head_ok));
 
     wire       body_jump, ref_ok, cur_ok;
     wire [1:0] phase;
@@ -99,8 +101,9 @@ module dino_top #(
     wire [5:0] base_row, thr_row, cur_row;
 
     jump_detect u_jump (
-        .clk(clk), .rst(rst), .stats_valid(st_valid), .count(st_count), .sum_y(st_sum),
-        .top(st_top), .bottom(st_bottom), .jump(body_jump), .phase(phase), .jumps(jumps),
+        .clk(clk), .rst(rst), .stats_valid(st_valid), .count(st_count),
+        .head(st_head), .head_ok(st_head_ok), .margin_sel(sw_s[4:2]),
+        .jump(body_jump), .phase(phase), .jumps(jumps),
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok));
 
     // ---- 畫面時序、倒數拍背景 ----
