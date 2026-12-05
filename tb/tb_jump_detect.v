@@ -12,6 +12,7 @@ module tb_jump_detect;
     reg  [5:0]  head = 6'd0;
     reg         head_ok = 1'b0;
     reg  [2:0]  msel = 3'd0;
+    reg         mlow = 1'b0;
     wire        jump;
     wire [1:0]  phase;
     wire [7:0]  jumps;
@@ -20,7 +21,7 @@ module tb_jump_detect;
 
     jump_detect dut (
         .clk(clk), .rst(rst), .stats_valid(sv), .count(count), .head(head), .head_ok(head_ok),
-        .margin_sel(msel), .jump(jump), .phase(phase), .jumps(jumps),
+        .margin_sel(msel), .margin_low(mlow), .jump(jump), .phase(phase), .jumps(jumps),
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok));
 
     always #10 clk = ~clk;
@@ -141,6 +142,16 @@ module tb_jump_detect;
         frame_at(5);
         check(events == 1, "5 rows fires when N = 5");
         msel = 3'd0;
+
+        // SW5 降黃線 2 列：N = 1，上升 1 列就算，回到原位才算落地
+        mlow = 1'b1;
+        stand_up;
+        check(thr_row == 9, "SW5 lowers the threshold line to 1 row");
+        frame_at(9);
+        check(events == 1, "1 row up fires when lowered");
+        frame_at(10);
+        check(phase == STAND, "lands back at the standing row");
+        mlow = 1'b0;
 
         // 頭頂貼著畫面上緣：門檻是負的，黃線不畫
         frame_raw(0, 1'b0);

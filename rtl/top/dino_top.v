@@ -10,6 +10,7 @@
 //   SW0      角色：0 原創角色 doggy（預設）、1 雪人
 //   SW1      1 = 關掉左上剪影小視窗
 //   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
+//   SW5      1 = 黃線往下 2 列（門檻變小，跳了沒反應時用）
 //   SW9      1 = KEY1 當跳躍鍵
 //   HEX4..0  最高分
 //   LEDR1..0 偵測狀態：0 沒人、1 校正中、2 站立、3 跳起
@@ -103,7 +104,7 @@ module dino_top #(
 
     jump_detect u_jump (
         .clk(clk), .rst(rst), .stats_valid(st_valid), .count(st_count),
-        .head(st_head), .head_ok(st_head_ok), .margin_sel(sw_s[4:2]),
+        .head(st_head), .head_ok(st_head_ok), .margin_sel(sw_s[4:2]), .margin_low(sw_s[5]),
         .jump(body_jump), .phase(phase), .jumps(jumps),
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok));
 

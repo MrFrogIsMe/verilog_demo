@@ -7,7 +7,8 @@
 //     ^              ^                                │
 //     └─沒人（任何狀態）  └────────── 在空中超過 MAX_AIR 幀 ┘
 //
-//   門檻 N = 3 + margin_sel 列（SW4..SW2，3..10 列）。站得近、人在畫面裡大，站著也誤判就調高。
+//   門檻 N = 3 + margin_sel - 2 x margin_low 列（SW4..SW2 加、SW5 降 2，1..10 列）。
+//   站得近、人在畫面裡大，站著也誤判就調高；跳了沒反應就撥 SW5 降低黃線。
 //   STAND：rise >= N 列 -> AIR，jump 拉高一個時脈
 //          沒跳時，基準每幀往目前頭頂靠近 1/16，跟上慢慢的移動（走近走遠）
 //   AIR  ：rise < N/2 列才算落地
@@ -34,6 +35,7 @@ module jump_detect #(
     input  wire [5:0]  head,
     input  wire        head_ok,
     input  wire [2:0]  margin_sel,
+    input  wire        margin_low,   // 1 = 黃線往下 2 列（更靈敏）
     output reg         jump,
     output reg  [1:0]  phase,
     output reg  [7:0]  jumps,
@@ -54,7 +56,7 @@ module jump_detect #(
     reg [2:0]  cool;
 
     wire [13:0] cur_q8 = {head, 8'b0};
-    wire [3:0]  n_rows = 4'd3 + {1'b0, margin_sel};
+    wire [3:0]  n_rows = 4'd3 + {1'b0, margin_sel} - {2'd0, margin_low, 1'b0};
     wire [13:0] thr_q8 = {2'd0, n_rows, 8'b0};
     wire [13:0] land_q8 = {3'd0, n_rows, 7'b0};   // N/2
 
