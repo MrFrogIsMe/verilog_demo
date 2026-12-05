@@ -154,8 +154,9 @@ set_location_assignment PIN_N20 -to HEX5[6]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HEX5[6]
 set_location_assignment PIN_L19 -to HEX5[7]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HEX5[7]
-set_location_assignment PIN_V10 -to LINK_RX
+# Arduino header: IO0 (PIN_AB5) = RX, IO1 (PIN_AB6) = TX; power from JP7
+set_location_assignment PIN_AB5 -to LINK_RX
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LINK_RX
-set_location_assignment PIN_W10 -to LINK_TX
+set_location_assignment PIN_AB6 -to LINK_TX
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LINK_TX
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to LINK_RX

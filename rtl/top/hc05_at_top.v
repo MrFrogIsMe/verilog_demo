@@ -12,6 +12,7 @@
 //   LEDR7      收到停止位元錯誤（baud 或接線有問題）
 //   LEDR0      指令傳送中
 //   LINK_RX <- 模組 TXD     LINK_TX -> 模組 RXD
+//   接在 Arduino 排針：IO0 = LINK_RX，IO1 = LINK_TX；5V、GND 用 JP7 電源排針
 module hc05_at_top #(
     parameter CLKS_PER_BIT    = 1302,
     parameter DEBOUNCE_CYCLES = 500_000
