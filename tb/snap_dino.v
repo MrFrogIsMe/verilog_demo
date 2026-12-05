@@ -5,7 +5,7 @@
 //   run        遊戲中，雪人在空中，剪影往上 4 列，綠線高過黃線
 //   over       撞到
 //   countdown  KEY1 倒數拍背景
-//   hero       SW0 換成原創角色（遊戲中）
+//   doggy      SW0 換成原創角色 doggy（遊戲中）
 module snap_dino;
     reg clk = 1'b0;
     reg [9:0] x, y;
@@ -75,7 +75,7 @@ module snap_dino;
         state = 0; pose = 0; ona = 0; onb = 0; cap = 1;
         shot("countdown.txt");
         state = 1; h = 60; pose = 1; ona = 1; xa = 300; onb = 0; cap = 0; skin = 1; score = 20'h00045;
-        shot("hero.txt");
+        shot("doggy.txt");
         $finish;
     end
 endmodule

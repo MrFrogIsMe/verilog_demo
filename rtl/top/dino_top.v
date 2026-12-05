@@ -3,11 +3,11 @@
 //   網頁 --HC-05--> uart_rx -> frame_rx -> span_buffer -> 左上剪影小視窗（加上偵測的三條線）
 //                                       -> frame_stats -> jump_detect --+
 //   SW9 開著時的 KEY1（沒有鏡頭時測試用）------------------------------+-> dino_game -> dino_render -> VGA
-//   KEY1 -> bg_capture（倒數 3 秒）-> uart_tx 送 0x42 給網頁 -> 網頁拍背景
+//   KEY1 -> bg_capture（倒數 3 秒）-> uart_tx 送 0x42 0xBD 給網頁 -> 網頁拍背景
 //
 //   KEY0     開新的一局（任何時候按都重來，最高分保留）
 //   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
-//   SW0      角色：0 雪人、1 原創角色
+//   SW0      角色：0 雪人、1 原創角色 doggy
 //   SW1      1 = 關掉左上剪影小視窗
 //   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
 //   SW9      1 = KEY1 當跳躍鍵
@@ -44,7 +44,7 @@ module dino_top #(
     output wire       LINK_TX
 );
 
-    localparam [7:0] ACK = 8'h06, NAK = 8'h15, CAPTURE = 8'h42;
+    localparam [7:0] ACK = 8'h06, NAK = 8'h15, CAPTURE = 8'h42, CAPTURE_CHK = 8'hBD;
 
     wire clk = MAX10_CLK1_50;
 
@@ -124,24 +124,33 @@ module dino_top #(
         .active(cap_active), .digit(cap_digit), .send(cap_send));
 
     // ---- 回傳給網頁：每幀 ACK / NAK，倒數完送 CAPTURE ----
-    // 三種都先記下來，傳送器空的時候依序送出（一幀 122 bytes，ACK 不會疊在一起）。
-    reg  pend_ack, pend_nak, pend_cap;
+    // 都先記下來，傳送器空的時候依序送出（一幀 122 bytes，ACK 不會疊在一起）。
+    // 拍背景是兩個 byte：0x42 後面緊接 0xBD（0x42 反相），網頁兩個連著收到才拍。
+    // 2026/12/06 上板時網頁一直被叫去重拍背景，大螢幕卻沒有倒數：線路上偶爾錯一個 byte
+    // 剛好變成 0x42 就會誤觸；要連續兩個特定 byte 都對，誤觸的機會小很多。
+    reg  pend_ack, pend_nak, pend_cap, pend_chk;
     wire tx_busy;
-    wire tx_go = !tx_busy && (pend_cap || pend_ack || pend_nak);
-    wire [7:0] tx_byte = pend_cap ? CAPTURE : pend_ack ? ACK : NAK;
+    wire tx_go = !tx_busy && (pend_chk || pend_cap || pend_ack || pend_nak);
+    wire [7:0] tx_byte = pend_chk ? CAPTURE_CHK : pend_cap ? CAPTURE : pend_ack ? ACK : NAK;
+    wire send_ack = tx_go && !pend_chk && !pend_cap && pend_ack;
+    wire send_nak = tx_go && !pend_chk && !pend_cap && !pend_ack;
 
     always @(posedge clk) begin
         if (rst) begin
             pend_ack <= 1'b0;
             pend_nak <= 1'b0;
             pend_cap <= 1'b0;
+            pend_chk <= 1'b0;
         end else begin
             if (good) pend_ack <= 1'b1;
-            else if (tx_go && !pend_cap && pend_ack) pend_ack <= 1'b0;
+            else if (send_ack) pend_ack <= 1'b0;
             if (bad) pend_nak <= 1'b1;
-            else if (tx_go && !pend_cap && !pend_ack) pend_nak <= 1'b0;
+            else if (send_nak) pend_nak <= 1'b0;
             if (cap_send) pend_cap <= 1'b1;
-            else if (tx_go) pend_cap <= 1'b0;
+            else if (tx_go && !pend_chk && pend_cap) pend_cap <= 1'b0;
+            // 0x42 一送出就排 0xBD，優先權最高，中間不會插進 ACK
+            if (tx_go && !pend_chk && pend_cap) pend_chk <= 1'b1;
+            else if (tx_go && pend_chk) pend_chk <= 1'b0;
         end
     end
 

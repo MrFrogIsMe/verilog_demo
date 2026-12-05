@@ -48,15 +48,15 @@ module tb_game_rom;
     initial begin
         pal = 4'd0; #1 check(rgb == 12'hEEF, "palette 0 sky_top");
         pal = 4'd6; #1 check(rgb == 12'hE66, "palette 6 red");
-        // player_stand 第 0 列 "..........KWWK.........."
+        // snowman_stand 第 0 列 "..........KWWK.........."
         pose = 0; prow = 0;  #1 check(pbits == 96'h000000000012210000000000, "stand row 0 (pom pom)");
-        // player_run_b 第 23 列 "..S.S...KKKKKKKK........"
+        // snowman_run_b 第 23 列 "..S.S...KKKKKKKK........"
         pose = 2; prow = 23; #1 check(pbits == 96'h003030001111111100000000, "run B row 23 (snow puff)");
-        // player_hit 第 6 列 "......KWWWWWRWWRWK......"（眼睛變紅）
+        // snowman_hit 第 6 列 "......KWWWWWRWWRWK......"（眼睛變紅）
         pose = 3; prow = 6;  #1 check(pbits == 96'h000000122222622621000000, "hit row 6 (red eyes)");
         pose = 0; prow = 24; #1 check(pbits == 96'd0, "row past the bottom is 0");
-        // hero_stand 第 0 列 "...........KKRKK........"（SW0 換角色）
-        skin = 1; prow = 0; #1 check(pbits == 96'h000000000001161100000000, "hero stand row 0");
+        // doggy_stand 第 0 列 "...........KKRKK........"（SW0 換角色）
+        skin = 1; prow = 0; #1 check(pbits == 96'h000000000001161100000000, "doggy stand row 0");
         skin = 0;
         // 樹第 0 列 "....YY...."、禮物第 17 列 "KKKKKKKKKK"
         orow_a = 0; orow_b = 17; #1 check(obits_a == 40'h0000cc0000 && obits_b == 40'h1111111111, "tree row 0, gift row 17");

@@ -4,7 +4,7 @@
 // 假的 HC-05 用真的 UART 位元送剪影幀：站著 17 幀、往上 4 列 2 幀。
 // 檢查：開機 reset、開始畫面的幾個像素、每幀都有 ACK、FPGA 自己判斷出跳躍、
 // 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與偵測線、SW1 關小視窗、
-// SW0 換角色、KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 給網頁、七段顯示最高分。
+// SW0 換角色、KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 0xBD 給網頁、七段顯示最高分。
 module tb_dino_top;
 
     localparam CPB = 8;
@@ -39,10 +39,12 @@ module tb_dino_top;
         .clk(clk), .rst(m_rst), .rx(from_board), .data(m_rx), .valid(m_valid), .frame_err(m_ferr));
 
     integer acks = 0, naks = 0, caps = 0;
+    reg [7:0] last_rx = 8'h00;
     always @(posedge clk) if (m_valid) begin
         if (m_rx == 8'h06) acks = acks + 1;
         if (m_rx == 8'h15) naks = naks + 1;
-        if (m_rx == 8'h42) caps = caps + 1;
+        if (m_rx == 8'hBD && last_rx == 8'h42) caps = caps + 1;   // 拍背景要兩個 byte 連著
+        last_rx = m_rx;
     end
 
     task send_byte(input [7:0] b);
@@ -184,8 +186,8 @@ module tb_dino_top;
         press(1);
         check(dut.cap_active && caps == 0, "KEY1 starts the countdown");
         frames(4);
-        repeat (CPB * 12) @(negedge clk);
-        check(!dut.cap_active && caps == 1, "0x42 sent to the phone after the countdown");
+        repeat (CPB * 24) @(negedge clk);   // 兩個 byte
+        check(!dut.cap_active && caps == 1, "0x42 0xBD sent to the phone after the countdown");
 
         // ---- 七段顯示最高分 ----
         check(dut.u_game.hi_score == 20'd0 || HEX0 != 8'hFF, "high score digits on HEX");

@@ -18,8 +18,8 @@ Output:
     <out>_preview.png    zoomed preview on a checkerboard, to look at quickly
 
 Usage (from final/):
-    python3 tools/img_to_sprite.py drawing.png assets/player_run_a --size 24x24
-    python3 tools/img_to_sprite.py drawing.png assets/player_run_a --size 24x32 --line 0.12
+    python3 tools/img_to_sprite.py drawing.png assets/doggy_run_a --size 24x24
+    python3 tools/img_to_sprite.py drawing.png assets/doggy_run_a --size 24x32 --line 0.12
 Note: if assets/<name>.png also exists, make_sprites uses the PNG instead of the .txt.
 Only PNG input (8-bit, non-interlaced); export JPG/HEIC to PNG first.
 """
@@ -177,7 +177,7 @@ def parse_size(text):
 def main():
     ap = argparse.ArgumentParser(description='Turn a line drawing PNG into a sprite .txt')
     ap.add_argument('image', type=Path, help='input PNG')
-    ap.add_argument('out', type=Path, help='output path without extension, e.g. assets/player_run_a')
+    ap.add_argument('out', type=Path, help='output path without extension, e.g. assets/doggy_run_a')
     ap.add_argument('--size', type=parse_size, default=(24, 24), help='cells, default 24x24')
     ap.add_argument('--tol', type=int, default=24, help='background color tolerance per channel (default 24)')
     ap.add_argument('--cover', type=float, default=0.35, help='min drawing fraction for a cell (default 0.35)')
