@@ -1,6 +1,6 @@
 # 用法（在 final/ 底下執行）：
 #   make            跑全部 testbench 與頂層編譯檢查
-#   make link       只跑某一個（codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at web）
+#   make link       只跑某一個（codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette web）
 #   make lint       只檢查各頂層能不能編譯
 #   make clean      清掉 sim/build 與 sim/waves 的產物
 # 需要 Icarus Verilog（iverilog / vvp）。波形存在 sim/waves/，可用 GTKWave 開。
@@ -25,11 +25,13 @@ OPTICAL   := rtl/optical/light_filter.v rtl/optical/ms_tick.v rtl/optical/morse_
 CHESS_SRC := rtl/top/vga_chess_top.v rtl/vga/vga_sync.v rtl/vga/chess_gen.v
 AT_SRC    := rtl/top/hc05_at_top.v rtl/uart/hc05_at_tx.v rtl/uart/hc05_resp.v \
              $(UART) rtl/input/button_cond.v rtl/display/seg7_char.v
+SIL       := rtl/silhouette/frame_rx.v rtl/silhouette/span_buffer.v rtl/silhouette/silhouette_gen.v
+SIL_SRC   := rtl/top/silhouette_top.v $(SIL) $(UART) rtl/vga/vga_sync.v rtl/display/seg7_char.v
 OPT_SRC   := rtl/top/morse_optical_rx_top.v $(OPTICAL) $(MORSE_DEC) $(DISP)
 
-.PHONY: all lint clean hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
+.PHONY: all lint clean frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
 
-all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at web lint
+all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette web lint
 
 # 編譯 -> 在 sim/waves 底下執行（vcd 會存在那裡）-> 印出 PASS/FAIL -> 有 FAIL 就讓 make 失敗
 define RUN
@@ -73,6 +75,15 @@ chess: tb/tb_vga_chess.v $(CHESS_SRC)
 hc05_at: tb/tb_hc05_at.v $(AT_SRC)
 	$(RUN)
 
+frame_rx: tb/tb_frame_rx.v rtl/silhouette/frame_rx.v
+	$(RUN)
+
+span_buffer: tb/tb_span_buffer.v rtl/silhouette/span_buffer.v
+	$(RUN)
+
+silhouette: tb/tb_silhouette_top.v $(SIL_SRC)
+	$(RUN)
+
 # 手機端網頁：摩斯表要和 Verilog 編碼表一致，時間軸符合 ITU 規則
 web:
 	@node tools/test_morse_flash.js
@@ -87,7 +98,8 @@ lint:
 	@iverilog $(IVFLAGS) -s morse_optical_rx_top -o $(BUILD)/lint_optical.out $(OPT_SRC)
 	@iverilog $(IVFLAGS) -s vga_chess_top -o $(BUILD)/lint_chess.out $(CHESS_SRC)
 	@iverilog $(IVFLAGS) -s hc05_at_top -o $(BUILD)/lint_at.out $(AT_SRC)
-	@echo "[lint] 7 top-levels compile OK"
+	@iverilog $(IVFLAGS) -s silhouette_top -o $(BUILD)/lint_sil.out $(SIL_SRC)
+	@echo "[lint] 8 top-levels compile OK"
 
 clean:
 	rm -rf $(BUILD) $(WAVES)/*.vcd

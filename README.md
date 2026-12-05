@@ -65,6 +65,7 @@ make clean
 | `morse_wire_top` | rtl/top/morse_wire_top.v | 兩塊板子跳線互傳（115200 baud），兩塊燒同一個檔 |
 | `vga_test_top` | rtl/top/vga_test_top.v | VGA 時序與座標測試圖案 |
 | `vga_chess_top` | rtl/top/vga_chess_top.v | VGA 滿版棋盤，Quartus 專案在 `quartus/vga_chess/`（腳位已填） |
+| `silhouette_top` | rtl/top/silhouette_top.v | 經 HC-05 收網頁送來的剪影，VGA 畫出來，Quartus 專案在 `quartus/silhouette/`（腳位已填） |
 | `hc05_at_top` | rtl/top/hc05_at_top.v | 用板子送 AT 指令設定 HC-05 的 baud，Quartus 專案在 `quartus/hc05_at/`（腳位已填） |
 
 `morse_bt_top` 與 `morse_wire_top` 都是 `morse_link_top` 加一個 baud 參數的外殼。
@@ -93,6 +94,6 @@ make clean
 
 ## 上板前
 
-除了 `quartus/vga_chess/` 和 `quartus/hc05_at/` 以外，腳位沒有填。HEX、KEY、SW、LEDR、VGA 沿用 Terasic 範例專案的 `.qsf`；
+除了 `quartus/vga_chess/`、`quartus/hc05_at/`、`quartus/silhouette/` 以外，腳位沒有填。HEX、KEY、SW、LEDR、VGA 沿用 Terasic 範例專案的 `.qsf`；
 `LIGHT_IN`、`LINK_RX`、`LINK_TX` 自己在 Pin Planner 指到 GPIO 排針（3.3V）。
 光感測模組的實際反應速度與輸出極性還沒有實測。
