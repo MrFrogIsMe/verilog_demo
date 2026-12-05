@@ -1,0 +1,19 @@
+# 16 色調色盤：字元 顏色(RGB444) 名稱
+# 第 0 色 "." 在角色和障礙物裡是透明。PNG 素材的顏色會對到這裡最接近的一色。
+# 改顏色只要改這裡，再跑 make sprites。tools/make_sprites.py 也會輸出 palette.gpl 給 Piskel 匯入。
+. EEF sky_top
+K 446 outline
+W FFF snow
+S CDF snow_shade
+B BDF sky
+b 9BE mountain
+R E66 red
+r FBB light_red
+G 5B7 green
+g AEB light_green
+D 395 dark_green
+O F94 carrot
+Y FE8 gold
+N A76 wood
+L DEF sky_light
+k 89B shadow

@@ -1,0 +1,239 @@
+// dino_top: 真人跳躍控制的雪地跑酷（docs/design.md 第 9、10 節）。
+//
+//   網頁 --HC-05--> uart_rx -> frame_rx -> span_buffer -> 剪影小視窗 / 大剪影
+//                                       -> frame_stats -> jump_detect --+
+//   SW9 開著時的 KEY1（沒有鏡頭時測試用）------------------------------+-> dino_game -> dino_render -> VGA
+//   KEY1 -> bg_capture（倒數 3 秒）-> uart_tx 送 0x42 給網頁 -> 網頁拍背景
+//
+//   KEY0     開新的一局（任何時候按都重來，最高分保留）
+//   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
+//   SW0      1 = 每格 8x8（0 = 4x4）
+//   SW1      1 = 關掉左上剪影小視窗
+//   SW2      1 = 開大剪影（玩家影子映在雪地上）
+//   SW9      1 = KEY1 當跳躍鍵
+//   HEX4..0  最高分
+//   LEDR1..0 偵測狀態：0 沒人、1 校正中、2 站立、3 跳起
+//   LEDR2    每收到一個好幀切換一次
+//   LEDR8    曾經收到停止位元錯誤
+//   LEDR9    偵測到跳躍時亮約 0.2 秒
+//   LINK_RX <- HC-05 TXD（Arduino 排針 IO0）   LINK_TX -> HC-05 RXD（IO1）
+//
+// reset：開機後自動 reset 一段時間（por），之後只有重新燒錄或斷電才會再 reset。
+module dino_top #(
+    parameter CLKS_PER_BIT    = 434,        // 115200 baud
+    parameter DEBOUNCE_CYCLES = 500_000,
+    parameter FLASH_CYCLES    = 10_000_000, // 0.2 s
+    parameter TICKS_PER_DIGIT = 60          // 倒數每個數字 1 秒
+)(
+    input  wire       MAX10_CLK1_50,
+    input  wire [1:0] KEY,
+    input  wire [9:0] SW,
+    output wire [9:0] LEDR,
+    output wire [7:0] HEX0,
+    output wire [7:0] HEX1,
+    output wire [7:0] HEX2,
+    output wire [7:0] HEX3,
+    output wire [7:0] HEX4,
+    output wire [7:0] HEX5,
+    output wire [3:0] VGA_R,
+    output wire [3:0] VGA_G,
+    output wire [3:0] VGA_B,
+    output wire       VGA_HS,
+    output wire       VGA_VS,
+    input  wire       LINK_RX,
+    output wire       LINK_TX
+);
+
+    localparam [7:0] ACK = 8'h06, NAK = 8'h15, CAPTURE = 8'h42;
+
+    wire clk = MAX10_CLK1_50;
+
+    // ---- 開機 reset：FPGA 設定完暫存器都是 0，數到 255 前保持 reset ----
+    reg [7:0] por = 8'd0;
+    always @(posedge clk) if (por != 8'hFF) por <= por + 8'd1;
+    wire rst = (por != 8'hFF);
+
+    reg [9:0] sw_a, sw_s;
+    always @(posedge clk) begin
+        sw_a <= SW;
+        sw_s <= sw_a;
+    end
+
+    // ---- 按鍵 ----
+    wire key0_press, key1_press;
+    button_cond #(.DEBOUNCE_CYCLES(DEBOUNCE_CYCLES)) u_key0 (
+        .clk(clk), .rst(rst), .btn_n(KEY[0]), .pressed(key0_press));
+    button_cond #(.DEBOUNCE_CYCLES(DEBOUNCE_CYCLES)) u_key1 (
+        .clk(clk), .rst(rst), .btn_n(KEY[1]), .pressed(key1_press));
+
+    wire key_jump  = key1_press && sw_s[9];
+    wire cap_start = key1_press && !sw_s[9];
+
+    // ---- 剪影接收 ----
+    wire [7:0] rx_data;
+    wire       rx_valid, rx_ferr;
+
+    uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (
+        .clk(clk), .rst(rst), .rx(LINK_RX),
+        .data(rx_data), .valid(rx_valid), .frame_err(rx_ferr));
+
+    wire       we, good, bad;
+    wire [6:0] waddr;
+    wire [5:0] wdata;
+
+    frame_rx u_frame (
+        .clk(clk), .rst(rst), .data(rx_data), .valid(rx_valid),
+        .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad));
+
+    // ---- 跳躍偵測 ----
+    wire        st_valid;
+    wire [11:0] st_count;
+    wire [17:0] st_sum;
+    wire [5:0]  st_top, st_bottom;
+
+    frame_stats u_stats (
+        .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad),
+        .valid(st_valid), .count(st_count), .sum_y(st_sum), .top(st_top), .bottom(st_bottom));
+
+    wire       body_jump;
+    wire [1:0] phase;
+    wire [7:0] jumps;
+
+    jump_detect u_jump (
+        .clk(clk), .rst(rst), .stats_valid(st_valid), .count(st_count), .sum_y(st_sum),
+        .top(st_top), .bottom(st_bottom), .jump(body_jump), .phase(phase), .jumps(jumps));
+
+    // ---- 畫面時序、倒數拍背景 ----
+    wire       video_on, frame_tick;
+    wire [9:0] x, y;
+
+    vga_sync u_sync (
+        .clk(clk), .rst(rst), .pix_tick(),
+        .hsync(VGA_HS), .vsync(VGA_VS), .video_on(video_on),
+        .x(x), .y(y), .frame_tick(frame_tick));
+
+    wire       cap_active, cap_send;
+    wire [1:0] cap_digit;
+
+    bg_capture #(.TICKS_PER_DIGIT(TICKS_PER_DIGIT)) u_cap (
+        .clk(clk), .rst(rst), .start(cap_start), .tick(frame_tick),
+        .active(cap_active), .digit(cap_digit), .send(cap_send));
+
+    // ---- 回傳給網頁：每幀 ACK / NAK，倒數完送 CAPTURE ----
+    // 三種都先記下來，傳送器空的時候依序送出（一幀 122 bytes，ACK 不會疊在一起）。
+    reg  pend_ack, pend_nak, pend_cap;
+    wire tx_busy;
+    wire tx_go = !tx_busy && (pend_cap || pend_ack || pend_nak);
+    wire [7:0] tx_byte = pend_cap ? CAPTURE : pend_ack ? ACK : NAK;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            pend_ack <= 1'b0;
+            pend_nak <= 1'b0;
+            pend_cap <= 1'b0;
+        end else begin
+            if (good) pend_ack <= 1'b1;
+            else if (tx_go && !pend_cap && pend_ack) pend_ack <= 1'b0;
+            if (bad) pend_nak <= 1'b1;
+            else if (tx_go && !pend_cap && !pend_ack) pend_nak <= 1'b0;
+            if (cap_send) pend_cap <= 1'b1;
+            else if (tx_go) pend_cap <= 1'b0;
+        end
+    end
+
+    uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
+        .clk(clk), .rst(rst), .start(tx_go), .data(tx_byte), .tx(LINK_TX), .busy(tx_busy));
+
+    // ---- 遊戲 ----
+    wire [1:0]         state, pose;
+    wire [7:0]         dino_h;
+    wire signed [10:0] oxa, oxb;
+    wire               ona, onb, ota, otb;
+    wire [19:0]        score, hi_score;
+    wire [3:0]         speed;
+    wire [9:0]         scroll;
+
+    dino_game u_game (
+        .clk(clk), .rst(rst), .tick(frame_tick), .jump(body_jump || key_jump), .restart(key0_press),
+        .state(state), .dino_h(dino_h), .pose(pose),
+        .cact_x_a(oxa), .cact_on_a(ona), .cact_type_a(ota),
+        .cact_x_b(oxb), .cact_on_b(onb), .cact_type_b(otb),
+        .score(score), .hi_score(hi_score), .speed(speed), .scroll(scroll));
+
+    // 背景捲動（遊戲中每 4 tick 一格，0..159 繞圈）與雪花計數（一直在動）
+    reg [7:0] bg_off;
+    reg [1:0] bg_div;
+    reg [9:0] snow_t;
+    always @(posedge clk) begin
+        if (rst) begin
+            bg_off <= 8'd0;
+            bg_div <= 2'd0;
+            snow_t <= 10'd0;
+        end else if (frame_tick) begin
+            snow_t <= snow_t + 10'd1;
+            if (state == 2'd1) begin
+                bg_div <= bg_div + 2'd1;
+                if (bg_div == 2'd3) bg_off <= (bg_off == 8'd159) ? 8'd0 : bg_off + 8'd1;
+            end
+        end
+    end
+
+    // ---- 畫面 ----
+    wire [12:0] bg_addr;
+    wire [1:0]  bg_sel;
+    wire [3:0]  bg_idx;
+
+    bg_rom u_bg (.clk(clk), .addr(bg_addr), .sel(bg_sel), .idx(bg_idx));
+
+    wire [5:0] win_row, win_left, win_right, ghost_row, ghost_left, ghost_right;
+
+    span_buffer u_buf (
+        .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
+        .commit(good), .swap_tick(frame_tick),
+        .row(win_row), .left(win_left), .right(win_right),
+        .row_b(ghost_row), .left_b(ghost_left), .right_b(ghost_right));
+
+    dino_render u_render (
+        .big_px(sw_s[0]), .show_win(!sw_s[1]), .show_ghost(sw_s[2]),
+        .x(x), .y(y), .video_on(video_on),
+        .state(state), .dino_h(dino_h), .pose(pose),
+        .obst_x_a(oxa), .obst_on_a(ona), .obst_type_a(ota),
+        .obst_x_b(oxb), .obst_on_b(onb), .obst_type_b(otb),
+        .score(score), .hi_score(hi_score), .scroll(scroll), .bg_off(bg_off), .snow_t(snow_t),
+        .cap_active(cap_active), .cap_digit(cap_digit),
+        .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
+        .win_row(win_row), .win_left(win_left), .win_right(win_right),
+        .ghost_row(ghost_row), .ghost_left(ghost_left), .ghost_right(ghost_right),
+        .r(VGA_R), .g(VGA_G), .b(VGA_B));
+
+    // ---- 狀態燈與七段 ----
+    reg        toggle, ferr_seen;
+    reg [23:0] flash;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            toggle    <= 1'b0;
+            ferr_seen <= 1'b0;
+            flash     <= 24'd0;
+        end else begin
+            if (good)    toggle    <= ~toggle;
+            if (rx_ferr) ferr_seen <= 1'b1;
+            if (body_jump)          flash <= FLASH_CYCLES;
+            else if (flash != 24'd0) flash <= flash - 24'd1;
+        end
+    end
+
+    assign LEDR = {flash != 24'd0, ferr_seen, 5'd0, toggle, phase};
+
+    function [7:0] dec_ascii(input [3:0] v);
+        dec_ascii = "0" + v;
+    endfunction
+
+    seg7_char u_h0 (.ascii(dec_ascii(hi_score[3:0])),   .hex_n(HEX0));
+    seg7_char u_h1 (.ascii(dec_ascii(hi_score[7:4])),   .hex_n(HEX1));
+    seg7_char u_h2 (.ascii(dec_ascii(hi_score[11:8])),  .hex_n(HEX2));
+    seg7_char u_h3 (.ascii(dec_ascii(hi_score[15:12])), .hex_n(HEX3));
+    seg7_char u_h4 (.ascii(dec_ascii(hi_score[19:16])), .hex_n(HEX4));
+    seg7_char u_h5 (.ascii(" "),                         .hex_n(HEX5));
+
+endmodule

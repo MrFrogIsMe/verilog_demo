@@ -1,0 +1,189 @@
+`timescale 1ns/1ps
+
+// Testbench: dino_top（整合）
+// 假的 HC-05 用真的 UART 位元送剪影幀：站著 17 幀、往上 4 列 2 幀。
+// 檢查：開機 reset、開始畫面的幾個像素、每幀都有 ACK、FPGA 自己判斷出跳躍、
+// 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與大剪影（SW2）、8x8 格子（SW0）、
+// KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 給網頁、七段顯示最高分。
+module tb_dino_top;
+
+    localparam CPB = 8;
+    localparam [11:0] OUTLINE = 12'h446, RED = 12'hE66, SHADE = 12'hCDF, SNOW = 12'hFFF,
+                      WIN_BG = 12'h335, PERSON = 12'hFFF;
+
+    reg        clk = 1'b0;
+    reg  [1:0] KEY = 2'b11;
+    reg  [9:0] SW  = 10'd0;
+    wire [9:0] LEDR;
+    wire [7:0] HEX0, HEX1, HEX2, HEX3, HEX4, HEX5;
+    wire [3:0] VGA_R, VGA_G, VGA_B;
+    wire       VGA_HS, VGA_VS, to_board, from_board;
+
+    dino_top #(.CLKS_PER_BIT(CPB), .DEBOUNCE_CYCLES(4), .FLASH_CYCLES(100), .TICKS_PER_DIGIT(1)) dut (
+        .MAX10_CLK1_50(clk), .KEY(KEY), .SW(SW), .LEDR(LEDR),
+        .HEX0(HEX0), .HEX1(HEX1), .HEX2(HEX2), .HEX3(HEX3), .HEX4(HEX4), .HEX5(HEX5),
+        .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
+        .LINK_RX(to_board), .LINK_TX(from_board));
+
+    always #10 clk = ~clk;
+
+    // ---- 假的 HC-05 ----
+    reg        m_rst = 1'b1, m_start = 1'b0;
+    reg  [7:0] m_data = 8'd0;
+    wire       m_busy, m_valid, m_ferr;
+    wire [7:0] m_rx;
+
+    uart_tx #(.CLKS_PER_BIT(CPB)) m_tx (
+        .clk(clk), .rst(m_rst), .start(m_start), .data(m_data), .tx(to_board), .busy(m_busy));
+    uart_rx #(.CLKS_PER_BIT(CPB)) m_rxu (
+        .clk(clk), .rst(m_rst), .rx(from_board), .data(m_rx), .valid(m_valid), .frame_err(m_ferr));
+
+    integer acks = 0, naks = 0, caps = 0;
+    always @(posedge clk) if (m_valid) begin
+        if (m_rx == 8'h06) acks = acks + 1;
+        if (m_rx == 8'h15) naks = naks + 1;
+        if (m_rx == 8'h42) caps = caps + 1;
+    end
+
+    task send_byte(input [7:0] b);
+        begin
+            @(negedge clk) begin m_data = b; m_start = 1'b1; end
+            @(negedge clk) m_start = 1'b0;
+            @(negedge clk);
+            wait (m_busy === 1'b0);
+        end
+    endtask
+
+    // 一幀：第 a..a+39 列，第 15..24 欄
+    task send_body(input integer a);
+        integer r;
+        reg [5:0] x, l, rt;
+        begin
+            x = 6'd0;
+            send_byte(8'hFE);
+            for (r = 0; r < 60; r = r + 1) begin
+                l  = (r >= a && r < a + 40) ? 6'd15 : 6'h3F;
+                rt = (r >= a && r < a + 40) ? 6'd24 : 6'h3F;
+                send_byte({2'b00, l});  x = x ^ l;
+                send_byte({2'b00, rt}); x = x ^ rt;
+            end
+            send_byte({2'b00, x});
+            repeat (CPB * 12) @(negedge clk);
+        end
+    endtask
+
+    // ---- 取樣某個像素 ----
+    wire [11:0] rgb = {VGA_R, VGA_G, VGA_B};
+    task sample(input integer px, input integer py, output [11:0] c);
+        begin
+            @(negedge clk);
+            while (!(dut.u_sync.pix_tick && dut.u_sync.x == px && dut.u_sync.y == py)) @(negedge clk);
+            c = rgb;
+        end
+    endtask
+
+    // 等 n 張畫面；frame_tick 之後下一個時脈遊戲才更新，所以多等幾個時脈
+    task frames(input integer n);
+        integer k;
+        begin
+            for (k = 0; k < n; k = k + 1) @(posedge dut.u_sync.frame_tick);
+            repeat (3) @(negedge clk);
+        end
+    endtask
+
+    task press(input integer k);
+        begin
+            @(negedge clk) KEY[k] = 1'b0;
+            repeat (20) @(negedge clk);
+            @(negedge clk) KEY[k] = 1'b1;
+            repeat (20) @(negedge clk);
+        end
+    endtask
+
+    integer errors = 0, tests = 0;
+    task check(input ok, input [8*48-1:0] msg);
+        begin
+            tests = tests + 1;
+            if (!ok) begin errors = errors + 1; $display("FAIL: %0s", msg); end
+        end
+    endtask
+
+    reg [11:0] c, c2;
+    reg        g_on;
+    integer i;
+    initial begin
+        repeat (300) @(negedge clk);
+        @(negedge clk) m_rst = 1'b0;
+        check(dut.rst == 1'b0 && dut.u_game.state == 2'd0, "power-on reset done, game in READY");
+
+        // ---- 開始畫面（同一張畫面裡由上往下取樣）----
+        frames(1);
+        sample(50, 50, c);   check(c == WIN_BG,  "silhouette window, no frame yet");
+        sample(177, 21, c);  check(c == OUTLINE, "score text: H of HI");
+        sample(121, 201, c); check(c == RED,     "JUMP TO START shown when ready");
+        sample(137, 361, c); check(c == SNOW,    "snowman body");
+        sample(300, 401, c); check(c == SHADE,   "ground line");
+
+        // ---- 站著 17 幀，往上 2 幀 ----
+        for (i = 0; i < 17; i = i + 1) send_body(10);
+        check(dut.u_jump.phase == 2'd2 && dut.u_jump.jumps == 0, "detector calibrated, standing");
+        send_body(6);
+        send_body(6);
+        check(dut.u_jump.jumps == 1, "FPGA detected the jump itself");
+        check(acks == 19 && naks == 0, "every frame acknowledged");
+
+        frames(2);
+        check(dut.u_game.state == 2'd1 && dut.u_game.dino_h > 0, "jump started the game, player in the air");
+
+        sample(56, 76, c);   check(c == PERSON, "silhouette drawn in the small window");
+        sample(121, 201, c); check(c != RED,    "start message gone while running");
+
+        // ---- SW2 大剪影：身體第 20 欄、第 30 列在 x 320..327、y 240..247 ----
+        @(negedge clk) SW[2] = 1'b1;
+        frames(1);
+        sample(322, 242, c); g_on = dut.u_render.ghost_on;
+        check(g_on, "SW2 draws the big shadow");
+        @(negedge clk) SW[2] = 1'b0;
+        frames(1);
+        sample(322, 242, c); check(!dut.u_render.ghost_on, "shadow off again");
+
+        // ---- SW0：同一個 8x8 格子顏色一樣，SW1 關掉小視窗 ----
+        @(negedge clk) SW[1:0] = 2'b11;
+        frames(1);
+        sample(296, 296, c); sample(303, 303, c2);
+        check(c == c2, "SW0: one 8x8 cell is one color");
+        sample(56, 76, c);   check(c != PERSON && c != WIN_BG, "SW1 hides the small window");
+        @(negedge clk) SW[1:0] = 2'b00;
+
+        // ---- KEY0 重開一局 ----
+        frames(7);
+        check(dut.u_game.score != 0, "score counting while running");
+        press(0);
+        frames(1);
+        check(dut.u_game.state == 2'd1 && dut.u_game.score == 0 && dut.u_game.dino_h == 0,
+              "KEY0 restarts on the ground with score 0");
+
+        // ---- SW9 + KEY1 = 跳 ----
+        @(negedge clk) SW[9] = 1'b1;
+        press(1);
+        frames(1);
+        check(dut.u_game.dino_h > 0 && dut.cap_active == 1'b0, "SW9 on: KEY1 jumps");
+        @(negedge clk) SW[9] = 1'b0;
+
+        // ---- KEY1 倒數拍背景（測試時每個數字 1 tick）----
+        press(1);
+        check(dut.cap_active && caps == 0, "KEY1 starts the countdown");
+        frames(4);
+        repeat (CPB * 12) @(negedge clk);
+        check(!dut.cap_active && caps == 1, "0x42 sent to the phone after the countdown");
+
+        // ---- 七段顯示最高分 ----
+        check(dut.u_game.hi_score == 20'd0 || HEX0 != 8'hFF, "high score digits on HEX");
+        check(HEX5 == 8'hFF, "HEX5 blank");
+
+        if (errors == 0) $display("PASS: %0d checks, 0 errors", tests);
+        else             $display("FAIL: %0d checks, %0d errors", tests, errors);
+        $finish;
+    end
+
+endmodule

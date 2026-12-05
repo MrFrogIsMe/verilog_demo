@@ -1,6 +1,6 @@
 # 用法（在 final/ 底下執行）：
 #   make            跑全部 testbench 與頂層編譯檢查
-#   make link       只跑某一個（codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette web）
+#   make link       只跑某一個（codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect game_rom dino_game bg_capture dino web）
 #   make lint       只檢查各頂層能不能編譯
 #   make clean      清掉 sim/build 與 sim/waves 的產物
 # 需要 Icarus Verilog（iverilog / vvp）。波形存在 sim/waves/，可用 GTKWave 開。
@@ -27,11 +27,16 @@ AT_SRC    := rtl/top/hc05_at_top.v rtl/uart/hc05_at_tx.v rtl/uart/hc05_resp.v \
              $(UART) rtl/input/button_cond.v rtl/display/seg7_char.v
 SIL       := rtl/silhouette/frame_rx.v rtl/silhouette/span_buffer.v rtl/silhouette/silhouette_gen.v
 SIL_SRC   := rtl/top/silhouette_top.v $(SIL) $(UART) rtl/vga/vga_sync.v rtl/display/seg7_char.v
+JUMP      := rtl/jump/frame_stats.v rtl/jump/divider.v rtl/jump/jump_detect.v
+GAME      := rtl/game/dino_game.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v \
+             rtl/game/bg_capture.v
+DINO_SRC  := rtl/top/dino_top.v $(GAME) $(JUMP) $(SIL) $(UART) rtl/vga/vga_sync.v \
+             rtl/display/seg7_char.v rtl/input/button_cond.v
 OPT_SRC   := rtl/top/morse_optical_rx_top.v $(OPTICAL) $(MORSE_DEC) $(DISP)
 
-.PHONY: all lint clean frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
+.PHONY: all lint clean snap dino sprites game_rom dino_game bg_capture divider frame_stats jump_detect frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
 
-all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette web lint
+all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect game_rom dino_game bg_capture dino web lint
 
 # 編譯 -> 在 sim/waves 底下執行（vcd 會存在那裡）-> 印出 PASS/FAIL -> 有 FAIL 就讓 make 失敗
 define RUN
@@ -84,6 +89,39 @@ span_buffer: tb/tb_span_buffer.v rtl/silhouette/span_buffer.v
 silhouette: tb/tb_silhouette_top.v $(SIL_SRC)
 	$(RUN)
 
+divider: tb/tb_divider.v rtl/jump/divider.v
+	$(RUN)
+
+frame_stats: tb/tb_frame_stats.v rtl/jump/frame_stats.v
+	$(RUN)
+
+jump_detect: tb/tb_jump_detect.v rtl/jump/jump_detect.v rtl/jump/divider.v
+	$(RUN)
+
+# 素材：assets/ -> rtl/game/game_rom.v、bg_rom.v（改了素材要跑一次再 commit）
+sprites:
+	@python3 tools/make_sprites.py
+
+bg_capture: tb/tb_bg_capture.v rtl/game/bg_capture.v
+	$(RUN)
+
+game_rom: tb/tb_game_rom.v rtl/game/game_rom.v rtl/game/bg_rom.v
+	$(RUN)
+
+dino_game: tb/tb_dino_game.v rtl/game/dino_game.v
+	$(RUN)
+
+dino: tb/tb_dino_top.v $(DINO_SRC)
+	$(RUN)
+
+# 遊戲畫面截圖（報告用），圖在 sim/snap/
+SNAPS := ready run run_big run_ghost over countdown
+snap: tb/snap_dino.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v
+	@mkdir -p sim/snap $(BUILD)
+	@iverilog $(IVFLAGS) -o $(BUILD)/snap.out $^
+	@cd sim/snap && vvp $(CURDIR)/$(BUILD)/snap.out > /dev/null && python3 -I $(CURDIR)/tools/ppm_to_png.py $(SNAPS) && rm -f $(addsuffix .txt,$(SNAPS))
+	@echo "[snap] sim/snap/: $(addsuffix .png,$(SNAPS))"
+
 # 手機端網頁：摩斯表要和 Verilog 編碼表一致，時間軸符合 ITU 規則
 web:
 	@node tools/test_morse_flash.js
@@ -99,7 +137,8 @@ lint:
 	@iverilog $(IVFLAGS) -s vga_chess_top -o $(BUILD)/lint_chess.out $(CHESS_SRC)
 	@iverilog $(IVFLAGS) -s hc05_at_top -o $(BUILD)/lint_at.out $(AT_SRC)
 	@iverilog $(IVFLAGS) -s silhouette_top -o $(BUILD)/lint_sil.out $(SIL_SRC)
-	@echo "[lint] 8 top-levels compile OK"
+	@iverilog $(IVFLAGS) -s dino_top -o $(BUILD)/lint_dino.out $(DINO_SRC)
+	@echo "[lint] 9 top-levels compile OK"
 
 clean:
 	rm -rf $(BUILD) $(WAVES)/*.vcd

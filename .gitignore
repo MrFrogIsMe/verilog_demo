@@ -6,3 +6,4 @@ output_files/
 db/
 incremental_db/
 *.qws
+__pycache__/

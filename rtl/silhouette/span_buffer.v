@@ -12,6 +12,8 @@
 //
 // 記憶體位址 {組別, 列}，左右邊界分開存，各是 4 x 64 格，讀取同步一個時脈，
 // Quartus 可以放進 M9K。還沒顯示過任何幀時輸出 0x3F（空列）。
+// 有兩個讀取埠（row / row_b），同一條掃描線上可以畫兩個不同大小的剪影；
+// 只用一個埠時 row_b 接 0，Quartus 會把用不到的那份記憶體刪掉。
 module span_buffer (
     input  wire       clk,
     input  wire       rst,
@@ -22,7 +24,10 @@ module span_buffer (
     input  wire       swap_tick,
     input  wire [5:0] row,        // 0..59
     output reg  [5:0] left,
-    output reg  [5:0] right
+    output reg  [5:0] right,
+    input  wire [5:0] row_b,      // 第二個讀取埠
+    output reg  [5:0] left_b,
+    output reg  [5:0] right_b
 );
 
     localparam [5:0] EMPTY = 6'h3F;
@@ -70,6 +75,8 @@ module span_buffer (
     always @(posedge clk) begin
         left  <= shown ? mem_left [{fb, row}] : EMPTY;
         right <= shown ? mem_right[{fb, row}] : EMPTY;
+        left_b  <= shown ? mem_left [{fb, row_b}] : EMPTY;
+        right_b <= shown ? mem_right[{fb, row_b}] : EMPTY;
     end
 
 endmodule

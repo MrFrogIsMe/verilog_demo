@@ -58,6 +58,9 @@
 - 手機網頁（公開 repo `dino-web`）經 Web Serial 連 HC-05，自迴路實測，9600 baud：16 bytes 50/50 收回，來回中位數 117 ms；343 bytes 50/50，中位數 514 ms。
 - 手機選擇視窗清單是空的時候，重新配對 HC-05 並開啟 Chrome 權限後解決。
 - 2026/12/05 `hc05_at_top` 上板成功，HC-05 改為 115200（接 Arduino 排針 IO0/IO1，電源接 JP7）。改完自迴路實測：343 bytes 50/50 收回，來回最短 62 ms、中位數 82 ms、最長 290 ms（9600 時中位數 514 ms）。之後接 HC-05 的程式 `CLKS_PER_BIT` 要用 434。
+- 2026/12/05 新增跳躍判斷（`rtl/jump/`：`frame_stats`、`divider`、`jump_detect`）與小恐龍遊戲（`rtl/game/`：`dino_game`、`dino_render`、`game_rom`，素材在 `assets/`），頂層 `dino_top`，Quartus 專案 `quartus/dino/`。新增 testbench 6 個共 81 項，`make all` 全過，`make snap` 產生遊戲畫面截圖。尚未上板。
+- 2026/12/05 遊戲改成雪地聖誕風格：雪人角色、樹和禮物障礙物、160x120 背景 ROM（會捲動）、雪花、16 色調色盤；SW0 切 4x4/8x8 格子、SW1 關小視窗、SW2 大剪影；KEY0 重開、KEY1 倒數 3 秒叫網頁拍背景（送 0x42，網頁 jump.html?v=4）、SW9 讓 KEY1 當跳；七段改顯示最高分。素材可用 Piskel 畫 PNG（`make sprites` 轉換）。新增 `bg_capture`、`bg_rom`，`span_buffer` 加第二個讀取埠。尚未上板。
+- 2026/12/05 `silhouette_top` 上板成功：使用者回報 VGA 顯示藍色剪影視窗，網頁經 HC-05 送剪影後白色剪影即時跟著動，七段好幀數持續增加。
 - 2026/12/05 新增 `rtl/silhouette/`（`frame_rx`、`span_buffer`、`silhouette_gen`）與 `silhouette_top`：收 122 bytes 一幀、三組緩衝、VGA 畫 40x60 剪影、每幀回 ACK/NAK。testbench 33 項通過（含經 UART 位元送幀、逐像素比對 5 張畫面），尚未上板。網頁跳躍偵測頁已能送幀（頁面 jump.html?v=3）。
 - 2026/12/05 連續傳送實測（自迴路，30 fps 目標）：343 bytes 不控制時排隊，手機中位數 2112 ms、遺失 17；加流量控制後手機 17.4 fps、Mac Arc 16.6 fps，都不遺失。120 bytes 加流量控制（最多 4 幀在途）在 Mac Arc 為 26.1 fps，0 遺失，來回中位數 92 ms、90% 179 ms、最長 283 ms。定案：每幀 120 bytes（60 列，每列左右邊界），30 fps，FPGA 每收一幀回 1 byte 做流量控制。Demo 可用手機或筆電，網頁相同。
 - 新增 `hc05_at_top`（`hc05_at_tx`、`hc05_resp`）：KEY1 送 AT 指令，SW1..0 選指令，七段顯示回覆。`tb_hc05_at` 20 項通過，尚未上板。

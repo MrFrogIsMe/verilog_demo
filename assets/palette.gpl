@@ -1,0 +1,20 @@
+GIMP Palette
+Name: snow runner
+Columns: 4
+#
+238 238 255	sky_top (.)
+ 68  68 102	outline (K)
+255 255 255	snow (W)
+204 221 255	snow_shade (S)
+187 221 255	sky (B)
+153 187 238	mountain (b)
+238 102 102	red (R)
+255 187 187	light_red (r)
+ 85 187 119	green (G)
+170 238 187	light_green (g)
+ 51 153  85	dark_green (D)
+255 153  68	carrot (O)
+255 238 136	gold (Y)
+170 119 102	wood (N)
+221 238 255	sky_light (L)
+136 153 187	shadow (k)

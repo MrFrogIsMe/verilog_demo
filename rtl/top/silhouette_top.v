@@ -80,7 +80,7 @@ module silhouette_top #(
     span_buffer u_buf (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
         .commit(good), .swap_tick(frame_tick), .row(y[8:3]),
-        .left(left), .right(right));
+        .left(left), .right(right), .row_b(6'd0), .left_b(), .right_b());
 
     silhouette_gen u_gen (
         .narrow(sw_sync[1]), .x(x), .y(y), .video_on(video_on),
