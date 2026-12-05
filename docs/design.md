@@ -299,7 +299,7 @@ FPGA 每收完一幀回 1 byte：`0x06` 表示收到好的一幀，`0x15` 表示
 ### 素材流程
 
 1. 在 Piskel（https://piskelapp.com）畫，匯入 `assets/palette.gpl` 當調色盤。
-2. 匯出 PNG，用素材名稱存進 `assets/`（例如 `snowman_stand.png`、`doggy_run_a.png`、`obstacle_gift.png`、`background.png`）。同名的 `.txt` 和 `.png` 都有時用 PNG。角色有兩組：`snowman_*` 是雪人（SW0 = 0），`doggy_*` 是原創角色 doggy（SW0 = 1），各要 stand、run_a、run_b、hit 四張。
+2. 匯出 PNG，用素材名稱存進 `assets/`（例如 `snowman_stand.png`、`doggy_run_a.png`、`obstacle_gift.png`、`background.png`）。同名的 `.txt` 和 `.png` 都有時用 PNG。角色有兩組：`doggy_*` 是原創角色 doggy（預設，SW0 = 0），`snowman_*` 是雪人（SW0 = 1），各要 stand、run_a、run_b、hit 四張。
    - 也可以拿一般的線稿圖：`tools/img_to_sprite.py` 把 PNG 縮成 24x24 的文字圖，再手動修細節。
 3. `make sprites`：顏色對到 `palette.txt` 最接近的一色，透明的點變成第 0 色，產生 `rtl/game/game_rom.v`、`bg_rom.v`。
 4. `make snap` 看截圖，`make` 跑測試。
@@ -312,7 +312,7 @@ PNG 用 Python 標準函式庫讀寫（`tools/png_io.py`），不用另外安裝
 |---|---|
 | KEY0 | 開新的一局 |
 | KEY1 | 倒數 3 秒拍背景（SW9 = 1 時改成跳） |
-| SW0 | 角色：0 雪人、1 原創角色 doggy |
+| SW0 | 角色：0 原創角色 doggy（預設）、1 雪人 |
 | SW1 | 1 = 關剪影小視窗 |
 | SW4..SW2 | 起跳門檻 N = 3 + 這個值（列）。全部往下最靈敏；站得近、站著也會誤判就調高 |
 | SW9 | 1 = KEY1 當跳躍鍵 |

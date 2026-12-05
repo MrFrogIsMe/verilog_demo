@@ -7,7 +7,7 @@
 //
 //   KEY0     開新的一局（任何時候按都重來，最高分保留）
 //   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
-//   SW0      角色：0 雪人、1 原創角色 doggy
+//   SW0      角色：0 原創角色 doggy（預設）、1 雪人
 //   SW1      1 = 關掉左上剪影小視窗
 //   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
 //   SW9      1 = KEY1 當跳躍鍵
@@ -207,7 +207,7 @@ module dino_top #(
         .row(win_row), .left(win_left), .right(win_right));
 
     dino_render u_render (
-        .show_win(!sw_s[1]), .skin(sw_s[0]),
+        .show_win(!sw_s[1]), .skin(!sw_s[0]),   // ROM 裡 skin 1 是 doggy，開關往下就是 doggy
         .x(x), .y(y), .video_on(video_on),
         .state(state), .dino_h(dino_h), .pose(pose),
         .obst_x_a(oxa), .obst_on_a(ona), .obst_type_a(ota),

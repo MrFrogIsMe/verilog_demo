@@ -4,7 +4,7 @@
 // 假的 HC-05 用真的 UART 位元送剪影幀：站著 17 幀、往上 4 列 2 幀。
 // 檢查：開機 reset、開始畫面的幾個像素、每幀都有 ACK、FPGA 自己判斷出跳躍、
 // 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與偵測線、SW1 關小視窗、
-// SW0 換角色、KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 0xBD 給網頁、七段顯示最高分。
+// SW0 換角色（預設 doggy）、KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 0xBD 給網頁、七段顯示最高分。
 module tb_dino_top;
 
     localparam CPB = 8;
@@ -135,12 +135,12 @@ module tb_dino_top;
         sample(50, 50, c);   check(c == WIN_BG,  "silhouette window, no frame yet");
         sample(177, 21, c);  check(c == OUTLINE, "score text: H of HI");
         sample(121, 201, c); check(c == RED,     "JUMP TO START shown when ready");
-        sample(137, 361, c); check(c == SNOW,    "snowman body");
+        sample(137, 361, c); check(c == SNOW,    "player body (doggy by default)");
         sample(300, 401, c); check(c == SHADE,   "ground line");
-        // SW0 換成原創角色：雪人身體白色的地方變成角色的黑框
-        sample(129, 361, c); check(c == SNOW,    "snowman body at (129,361)");
+        // 預設 doggy；SW0 往上換成雪人：doggy 黑框的地方變成雪人身體的白色
+        sample(129, 361, c); check(c == OUTLINE, "doggy outline at (129,361) by default");
         @(negedge clk) SW[0] = 1'b1;
-        sample(129, 361, c); check(c == OUTLINE, "SW0 switches to the second character");
+        sample(129, 361, c); check(c == SNOW,    "SW0 up switches to the snowman");
         @(negedge clk) SW[0] = 1'b0;
 
         // ---- 站著 17 幀，往上 2 幀 ----
