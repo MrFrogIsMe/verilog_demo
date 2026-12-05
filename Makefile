@@ -115,7 +115,7 @@ dino: tb/tb_dino_top.v $(DINO_SRC)
 	$(RUN)
 
 # 遊戲畫面截圖（報告用），圖在 sim/snap/
-SNAPS := ready run over countdown
+SNAPS := ready run over countdown hero
 snap: tb/snap_dino.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v
 	@mkdir -p sim/snap $(BUILD)
 	@iverilog $(IVFLAGS) -o $(BUILD)/snap.out $^

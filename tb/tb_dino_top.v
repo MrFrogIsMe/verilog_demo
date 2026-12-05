@@ -4,7 +4,7 @@
 // 假的 HC-05 用真的 UART 位元送剪影幀：站著 17 幀、往上 4 列 2 幀。
 // 檢查：開機 reset、開始畫面的幾個像素、每幀都有 ACK、FPGA 自己判斷出跳躍、
 // 遊戲從 READY 進入 RUN 且角色離地、剪影小視窗與偵測線、SW1 關小視窗、
-// KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 給網頁、七段顯示最高分。
+// SW0 換角色、KEY0 重開一局、SW9 開著時 KEY1 當跳、KEY1 倒數完送 0x42 給網頁、七段顯示最高分。
 module tb_dino_top;
 
     localparam CPB = 8;
@@ -72,12 +72,25 @@ module tb_dino_top;
         end
     endtask
 
+    // ---- VGA 輸出只能在像素邊界（pix_tick 的時脈邊緣）改變，像素中間變化就是毛刺 ----
+    reg        last_tick = 1'b0;
+    reg [13:0] out_prev = 14'd0;
+    integer    mid_changes = 0;
+    always @(posedge clk) last_tick <= dut.u_sync.pix_tick;
+    always @(negedge clk) begin
+        if (m_rst == 1'b0 && {VGA_R, VGA_G, VGA_B, VGA_HS, VGA_VS} !== out_prev && !last_tick)
+            mid_changes = mid_changes + 1;
+        out_prev = {VGA_R, VGA_G, VGA_B, VGA_HS, VGA_VS};
+    end
+
     // ---- 取樣某個像素 ----
     wire [11:0] rgb = {VGA_R, VGA_G, VGA_B};
     task sample(input integer px, input integer py, output [11:0] c);
         begin
             @(negedge clk);
             while (!(dut.u_sync.pix_tick && dut.u_sync.x == px && dut.u_sync.y == py)) @(negedge clk);
+            // 輸出有暫存器：這個像素的顏色在像素結束的邊緣才存進去，所以再等一個時脈
+            @(posedge clk); @(negedge clk);
             c = rgb;
         end
     endtask
@@ -122,6 +135,11 @@ module tb_dino_top;
         sample(121, 201, c); check(c == RED,     "JUMP TO START shown when ready");
         sample(137, 361, c); check(c == SNOW,    "snowman body");
         sample(300, 401, c); check(c == SHADE,   "ground line");
+        // SW0 換成原創角色：雪人身體白色的地方變成角色的黑框
+        sample(129, 361, c); check(c == SNOW,    "snowman body at (129,361)");
+        @(negedge clk) SW[0] = 1'b1;
+        sample(129, 361, c); check(c == OUTLINE, "SW0 switches to the second character");
+        @(negedge clk) SW[0] = 1'b0;
 
         // ---- 站著 17 幀，往上 2 幀 ----
         for (i = 0; i < 17; i = i + 1) send_body(10);
@@ -172,6 +190,7 @@ module tb_dino_top;
         // ---- 七段顯示最高分 ----
         check(dut.u_game.hi_score == 20'd0 || HEX0 != 8'hFF, "high score digits on HEX");
         check(HEX5 == 8'hFF, "HEX5 blank");
+        check(mid_changes == 0, "VGA outputs change only at pixel edges");
 
         if (errors == 0) $display("PASS: %0d checks, 0 errors", tests);
         else             $display("FAIL: %0d checks, %0d errors", tests, errors);

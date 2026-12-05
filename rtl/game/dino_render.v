@@ -16,6 +16,7 @@
 // 位置換算全部用加減和移位，常數乘法只有雪花的雜湊。
 module dino_render (
     input  wire              show_win,    // 剪影小視窗
+    input  wire              skin,        // 角色：0 雪人、1 原創角色
     input  wire [9:0]        x,
     input  wire [9:0]        y,
     input  wire              video_on,
@@ -145,7 +146,7 @@ module dino_render (
 
     game_rom u_rom (
         .pal_idx(pal_idx), .pal_rgb(pal_rgb),
-        .player_pose(pose), .player_row(pdy[6:2]), .player_bits(player_bits),
+        .player_skin(skin), .player_pose(pose), .player_row(pdy[6:2]), .player_bits(player_bits),
         .obst_type_a(obst_type_a), .obst_row_a(ody[6:2]), .obst_bits_a(obits_a),
         .obst_type_b(obst_type_b), .obst_row_b(ody[6:2]), .obst_bits_b(obits_b),
         .font_char(ch), .font_row(frow), .font_bits(font_bits));

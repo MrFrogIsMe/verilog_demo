@@ -7,6 +7,7 @@
 //
 //   KEY0     開新的一局（任何時候按都重來，最高分保留）
 //   KEY1     倒數 3、2、1 後叫網頁拍背景（SW9 = 1 時改成跳）
+//   SW0      角色：0 雪人、1 原創角色
 //   SW1      1 = 關掉左上剪影小視窗
 //   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
 //   SW9      1 = KEY1 當跳躍鍵
@@ -107,12 +108,12 @@ module dino_top #(
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok));
 
     // ---- 畫面時序、倒數拍背景 ----
-    wire       video_on, frame_tick;
+    wire       video_on, frame_tick, pix_tick, hsync, vsync;
     wire [9:0] x, y;
 
     vga_sync u_sync (
-        .clk(clk), .rst(rst), .pix_tick(),
-        .hsync(VGA_HS), .vsync(VGA_VS), .video_on(video_on),
+        .clk(clk), .rst(rst), .pix_tick(pix_tick),
+        .hsync(hsync), .vsync(vsync), .video_on(video_on),
         .x(x), .y(y), .frame_tick(frame_tick));
 
     wire       cap_active, cap_send;
@@ -189,6 +190,7 @@ module dino_top #(
     bg_rom u_bg (.clk(clk), .addr(bg_addr), .sel(bg_sel), .idx(bg_idx));
 
     wire [5:0] win_row, win_left, win_right;
+    wire [11:0] rgb;   // dino_render 算出的顏色（組合邏輯），下面存進暫存器再輸出
 
     span_buffer u_buf (
         .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
@@ -196,7 +198,7 @@ module dino_top #(
         .row(win_row), .left(win_left), .right(win_right));
 
     dino_render u_render (
-        .show_win(!sw_s[1]),
+        .show_win(!sw_s[1]), .skin(sw_s[0]),
         .x(x), .y(y), .video_on(video_on),
         .state(state), .dino_h(dino_h), .pose(pose),
         .obst_x_a(oxa), .obst_on_a(ona), .obst_type_a(ota),
@@ -206,7 +208,31 @@ module dino_top #(
         .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
         .win_row(win_row), .win_left(win_left), .win_right(win_right),
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok),
-        .r(VGA_R), .g(VGA_G), .b(VGA_B));
+        .r(rgb[11:8]), .g(rgb[7:4]), .b(rgb[3:0]));
+
+    // ---- VGA 輸出全部經過暫存器，只在像素邊界改變 ----
+    // dino_render 的顏色是組合邏輯，背景 ROM 在像素中間（50 MHz 的第二個時脈）才換資料，
+    // 直接接到腳位時，顏色會在一個像素中間變化，ROM 換字的地方（每 16 像素）還會出毛刺；
+    // 螢幕剛好在那一刻取樣就看到一條條垂直細線（2026/12/06 上板看到）。
+    // 在像素結束時（下一個 pix_tick）把算好的顏色存起來，同步訊號也一起晚一個像素，畫面位置不變。
+    reg  [11:0] rgb_q;
+    reg         hs_q, vs_q;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            rgb_q <= 12'd0;
+            hs_q  <= 1'b1;
+            vs_q  <= 1'b1;
+        end else if (pix_tick) begin
+            rgb_q <= rgb;
+            hs_q  <= hsync;
+            vs_q  <= vsync;
+        end
+    end
+
+    assign {VGA_R, VGA_G, VGA_B} = rgb_q;
+    assign VGA_HS = hs_q;
+    assign VGA_VS = vs_q;
 
     // ---- 狀態燈與七段 ----
     reg        toggle, ferr_seen;

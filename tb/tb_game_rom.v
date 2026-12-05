@@ -6,6 +6,7 @@
 module tb_game_rom;
 
     reg  [3:0]  pal = 4'd0;
+    reg         skin = 1'b0;
     reg  [1:0]  pose = 2'd0;
     reg  [4:0]  prow = 5'd0, orow_a = 5'd0, orow_b = 5'd0;
     reg         ota = 1'b0, otb = 1'b1;
@@ -18,7 +19,7 @@ module tb_game_rom;
 
     game_rom dut (
         .pal_idx(pal), .pal_rgb(rgb),
-        .player_pose(pose), .player_row(prow), .player_bits(pbits),
+        .player_skin(skin), .player_pose(pose), .player_row(prow), .player_bits(pbits),
         .obst_type_a(ota), .obst_row_a(orow_a), .obst_bits_a(obits_a),
         .obst_type_b(otb), .obst_row_b(orow_b), .obst_bits_b(obits_b),
         .font_char(ch), .font_row(frow), .font_bits(fbits));
@@ -54,6 +55,9 @@ module tb_game_rom;
         // player_hit 第 6 列 "......KWWWWWRWWRWK......"（眼睛變紅）
         pose = 3; prow = 6;  #1 check(pbits == 96'h000000122222622621000000, "hit row 6 (red eyes)");
         pose = 0; prow = 24; #1 check(pbits == 96'd0, "row past the bottom is 0");
+        // hero_stand 第 0 列 "...........KKRKK........"（SW0 換角色）
+        skin = 1; prow = 0; #1 check(pbits == 96'h000000000001161100000000, "hero stand row 0");
+        skin = 0;
         // 樹第 0 列 "....YY...."、禮物第 17 列 "KKKKKKKKKK"
         orow_a = 0; orow_b = 17; #1 check(obits_a == 40'h0000cc0000 && obits_b == 40'h1111111111, "tree row 0, gift row 17");
         ch = "0"; frow = 0; #1 check(fbits == 5'b01110, "font 0 row 0");
