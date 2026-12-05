@@ -16,6 +16,11 @@ set_global_assignment -name VERILOG_FILE ../../rtl/uart/uart_tx.v
 set_global_assignment -name VERILOG_FILE ../../rtl/vga/vga_sync.v
 set_global_assignment -name VERILOG_FILE ../../rtl/display/seg7_char.v
 set_global_assignment -name VERILOG_FILE ../../rtl/input/button_cond.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/sccb_write.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/ov7670_init.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/ov7670_capture.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/dual_clock_ram.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/cam_frontend.v
 set_global_assignment -name SDC_FILE dino.sdc
 set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP "AS INPUT TRI-STATED"
@@ -198,3 +203,38 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to VGA_HS
 set_location_assignment PIN_N1 -to VGA_VS
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to VGA_VS
 # Arduino header: IO0 (PIN_AB5) = RX, IO1 (PIN_AB6) = TX; power from JP7
+
+# OV7670 鏡頭模組，接 GPIO 排針 JP1（GPIO0..15），接法見 docs/design.md 第 11 節
+set_location_assignment PIN_V10 -to CAM_SIOC
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_SIOC
+set_location_assignment PIN_W10 -to CAM_SIOD
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_SIOD
+set_location_assignment PIN_V9 -to CAM_VSYNC
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_VSYNC
+set_location_assignment PIN_W9 -to CAM_HREF
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_HREF
+set_location_assignment PIN_V8 -to CAM_PCLK
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_PCLK
+set_location_assignment PIN_W8 -to CAM_XCLK
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_XCLK
+set_location_assignment PIN_V7 -to CAM_D[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[7]
+set_location_assignment PIN_W7 -to CAM_D[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[6]
+set_location_assignment PIN_W6 -to CAM_D[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[5]
+set_location_assignment PIN_V5 -to CAM_D[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[4]
+set_location_assignment PIN_W5 -to CAM_D[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[3]
+set_location_assignment PIN_AA15 -to CAM_D[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[2]
+set_location_assignment PIN_AA14 -to CAM_D[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[1]
+set_location_assignment PIN_W13 -to CAM_D[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_D[0]
+set_location_assignment PIN_W12 -to CAM_RESET
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_RESET
+set_location_assignment PIN_AB13 -to CAM_PWDN
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CAM_PWDN
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to CAM_SIOD

@@ -42,7 +42,8 @@ module snap_dino;
         .score(score), .hi_score(hi), .scroll(scroll), .bg_off(bg_off), .snow_t(snow_t),
         .cap_active(cap), .cap_digit(2'd3),
         .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
-        .win_row(win_row), .win_left(wspan[11:6]), .win_right(wspan[5:0]),
+        .win_row(win_row), .win_col(), .win_gray_on(1'b0), .win_gray(8'd0),
+        .win_left(wspan[11:6]), .win_right(wspan[5:0]),
         .base_row(6'd4), .thr_row(6'd1), .cur_row(cur), .ref_ok(1'b1), .cur_ok(1'b1),
         .r(r), .g(g), .b(b));
 

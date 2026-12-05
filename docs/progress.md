@@ -59,6 +59,7 @@
 - 手機選擇視窗清單是空的時候，重新配對 HC-05 並開啟 Chrome 權限後解決。
 - 2026/12/05 `hc05_at_top` 上板成功，HC-05 改為 115200（接 Arduino 排針 IO0/IO1，電源接 JP7）。改完自迴路實測：343 bytes 50/50 收回，來回最短 62 ms、中位數 82 ms、最長 290 ms（9600 時中位數 514 ms）。之後接 HC-05 的程式 `CLKS_PER_BIT` 要用 434。
 - 2026/12/05 新增跳躍判斷（`rtl/jump/`：`frame_stats`、`divider`、`jump_detect`）與小恐龍遊戲（`rtl/game/`：`dino_game`、`dino_render`、`game_rom`，素材在 `assets/`），頂層 `dino_top`，Quartus 專案 `quartus/dino/`。新增 testbench 6 個共 81 項，`make all` 全過，`make snap` 產生遊戲畫面截圖。尚未上板。
+- 2026/12/06 新增 OV7670 鏡頭模組路徑（`rtl/camera/`，design.md 第 11 節）：SCCB 設定、PCLK 時脈區縮圖、雙時脈 RAM、FPGA 背景相減與左右邊界，SW8 切換藍牙／鏡頭，SW6 小視窗看原圖，SW7 換亮度 byte；KEY1 倒數時放開、結束時鎖住自動曝光並拍 16 張背景。接 GPIO 排針 JP1。四個新 testbench 全過，尚未上板（模組還沒買）。
 - 2026/12/06 撞到時眼睛不再變紅（`snowman_hit`、`doggy_hit` 眼睛改回黑色）。新增 SW5：黃線往下 2 列，門檻 N = 3 + SW4..SW2 − 2 × SW5（1..10 列）；網頁滑桿下限改 1。
 - 2026/12/06 跳躍滯空加長：最高點停 6 個 tick（`dino_game` 參數 HANG），空中 33 -> 39 tick（0.55 -> 0.65 秒），高過障礙物的時間約 25 -> 31 tick，高度不變。網頁連線時顯示目前步驟和等待秒數（jump.html?v=7）。
 - 2026/12/06 角色預設改成 doggy：SW0 往下 doggy、往上雪人（`dino_top` 把 SW0 反相接到 skin）。

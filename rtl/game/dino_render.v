@@ -40,6 +40,9 @@ module dino_render (
     output wire [1:0]        bg_sel,
     input  wire [3:0]        bg_idx,      // bg_rom 讀回來的顏色編號
     output wire [5:0]        win_row,     // 給 span_buffer
+    output wire [5:0]        win_col,     // 給鏡頭縮圖 RAM（看原圖時）
+    input  wire              win_gray_on, // 1 = 小視窗畫鏡頭的亮度原圖（接線除錯用）
+    input  wire [7:0]        win_gray,
     input  wire [5:0]        win_left,
     input  wire [5:0]        win_right,
     input  wire [5:0]        base_row,    // jump_detect 的三條線（列號）
@@ -200,6 +203,7 @@ module dino_render (
     wire       in_win = show_win && (x >= 10'd16) && (wx < 10'd80) && (y >= 10'd16) && (wy < 10'd120);
     wire [5:0] wcol = wx[6:1];
     assign win_row = wy[6:1];
+    assign win_col = wcol;
     wire       win_on = in_win && (win_left <= 6'd39) && (win_right <= 6'd39) &&
                         (win_left <= wcol) && (wcol <= win_right);
     // 線畫在剪影上面；三條重疊時綠線優先（看得到目前重心最重要）
@@ -211,6 +215,7 @@ module dino_render (
                     : on_cur    ? LINE_CUR
                     : on_thr    ? LINE_THR
                     : on_base   ? LINE_BASE
+                    : (in_win && win_gray_on) ? {win_gray[7:4], win_gray[7:4], win_gray[7:4]}
                     : win_on    ? PERSON
                     : in_win    ? WIN_BG
                     : pal_rgb;

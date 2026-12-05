@@ -19,11 +19,16 @@ module tb_dino_top;
     wire [3:0] VGA_R, VGA_G, VGA_B;
     wire       VGA_HS, VGA_VS, to_board, from_board;
 
+    wire cam_siod;
+    pullup (cam_siod);
+
     dino_top #(.CLKS_PER_BIT(CPB), .DEBOUNCE_CYCLES(4), .FLASH_CYCLES(100), .TICKS_PER_DIGIT(1)) dut (
         .MAX10_CLK1_50(clk), .KEY(KEY), .SW(SW), .LEDR(LEDR),
         .HEX0(HEX0), .HEX1(HEX1), .HEX2(HEX2), .HEX3(HEX3), .HEX4(HEX4), .HEX5(HEX5),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
-        .LINK_RX(to_board), .LINK_TX(from_board));
+        .LINK_RX(to_board), .LINK_TX(from_board),
+        .CAM_XCLK(), .CAM_SIOC(), .CAM_SIOD(cam_siod), .CAM_VSYNC(1'b0), .CAM_HREF(1'b0),
+        .CAM_PCLK(1'b0), .CAM_D(8'd0), .CAM_RESET(), .CAM_PWDN());   // 這裡只測藍牙，鏡頭不接
 
     always #10 clk = ~clk;
 

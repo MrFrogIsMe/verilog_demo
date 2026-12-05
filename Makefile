@@ -28,15 +28,17 @@ AT_SRC    := rtl/top/hc05_at_top.v rtl/uart/hc05_at_tx.v rtl/uart/hc05_resp.v \
 SIL       := rtl/silhouette/frame_rx.v rtl/silhouette/span_buffer.v rtl/silhouette/silhouette_gen.v
 SIL_SRC   := rtl/top/silhouette_top.v $(SIL) $(UART) rtl/vga/vga_sync.v rtl/display/seg7_char.v
 JUMP      := rtl/jump/frame_stats.v rtl/jump/jump_detect.v
+CAM       := rtl/camera/sccb_write.v rtl/camera/ov7670_init.v rtl/camera/ov7670_capture.v \
+             rtl/camera/dual_clock_ram.v rtl/camera/cam_frontend.v
 GAME      := rtl/game/dino_game.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v \
              rtl/game/bg_capture.v
-DINO_SRC  := rtl/top/dino_top.v $(GAME) $(JUMP) $(SIL) $(UART) rtl/vga/vga_sync.v \
+DINO_SRC  := rtl/top/dino_top.v $(GAME) $(JUMP) $(CAM) $(SIL) $(UART) rtl/vga/vga_sync.v \
              rtl/display/seg7_char.v rtl/input/button_cond.v
 OPT_SRC   := rtl/top/morse_optical_rx_top.v $(OPTICAL) $(MORSE_DEC) $(DISP)
 
-.PHONY: all lint clean snap dino sprites game_rom dino_game bg_capture divider frame_stats jump_detect frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
+.PHONY: all lint clean snap dino dino_cam ov7670_init ov7670_capture cam_frontend sprites game_rom dino_game bg_capture divider frame_stats jump_detect frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
 
-all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect game_rom dino_game bg_capture dino web lint
+all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect ov7670_init ov7670_capture cam_frontend game_rom dino_game bg_capture dino dino_cam web lint
 
 # 編譯 -> 在 sim/waves 底下執行（vcd 會存在那裡）-> 印出 PASS/FAIL -> 有 FAIL 就讓 make 失敗
 define RUN
@@ -95,6 +97,15 @@ divider: tb/tb_divider.v rtl/jump/divider.v
 frame_stats: tb/tb_frame_stats.v rtl/jump/frame_stats.v
 	$(RUN)
 
+ov7670_init: tb/tb_ov7670_init.v rtl/camera/ov7670_init.v rtl/camera/sccb_write.v
+	$(RUN)
+
+ov7670_capture: tb/tb_ov7670_capture.v tb/ov7670_model.v rtl/camera/ov7670_capture.v rtl/camera/dual_clock_ram.v
+	$(RUN)
+
+cam_frontend: tb/tb_cam_frontend.v rtl/camera/cam_frontend.v
+	$(RUN)
+
 jump_detect: tb/tb_jump_detect.v rtl/jump/jump_detect.v
 	$(RUN)
 
@@ -112,6 +123,9 @@ dino_game: tb/tb_dino_game.v rtl/game/dino_game.v
 	$(RUN)
 
 dino: tb/tb_dino_top.v $(DINO_SRC)
+	$(RUN)
+
+dino_cam: tb/tb_dino_cam.v tb/ov7670_model.v $(DINO_SRC)
 	$(RUN)
 
 # 遊戲畫面截圖（報告用），圖在 sim/snap/

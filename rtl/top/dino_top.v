@@ -1,7 +1,8 @@
 // dino_top: 真人跳躍控制的雪地跑酷（docs/design.md 第 9、10 節）。
 //
-//   網頁 --HC-05--> uart_rx -> frame_rx -> span_buffer -> 左上剪影小視窗（加上偵測的三條線）
-//                                       -> frame_stats -> jump_detect --+
+//   網頁 --HC-05--> uart_rx -> frame_rx --+  SW8 選來源
+//   OV7670 -> ov7670_capture -> cam_frontend --+--> span_buffer -> 左上剪影小視窗（加上偵測的三條線）
+//                                             +--> frame_stats -> jump_detect --+
 //   SW9 開著時的 KEY1（沒有鏡頭時測試用）------------------------------+-> dino_game -> dino_render -> VGA
 //   KEY1 -> bg_capture（倒數 3 秒）-> uart_tx 送 0x42 0xBD 給網頁 -> 網頁拍背景
 //
@@ -11,6 +12,9 @@
 //   SW1      1 = 關掉左上剪影小視窗
 //   SW4..SW2 起跳門檻：頭頂上升 3 + 這個值 列（全部往下 = 3 列最靈敏；站得近、站著也會誤判就調高）
 //   SW5      1 = 黃線往下 2 列（門檻變小，跳了沒反應時用）
+//   SW6      1 = 小視窗改畫鏡頭的亮度原圖（接線、對焦除錯用，SW8 = 1 時才有圖）
+//   SW7      1 = 鏡頭的亮度改取奇數 byte（接好線若原圖一片亂，試著撥這個）
+//   SW8      剪影來源：0 藍牙（手機網頁），1 OV7670 鏡頭模組
 //   SW9      1 = KEY1 當跳躍鍵
 //   HEX4..0  最高分
 //   LEDR1..0 偵測狀態：0 沒人、1 校正中、2 站立、3 跳起
@@ -18,13 +22,20 @@
 //   LEDR8    曾經收到停止位元錯誤
 //   LEDR9    偵測到跳躍時亮約 0.2 秒
 //   LINK_RX <- HC-05 TXD（Arduino 排針 IO0）   LINK_TX -> HC-05 RXD（IO1）
+//   CAM_*   OV7670 接 GPIO 排針（JP1），接法見 docs/design.md 第 11 節
+//
+// 鏡頭模式：KEY1 倒數開始時打開鏡頭的自動曝光讓它適應，倒數結束時鎖住，接著 FPGA 自己拍 16 張當背景。
 //
 // reset：開機後自動 reset 一段時間（por），之後只有重新燒錄或斷電才會再 reset。
 module dino_top #(
     parameter CLKS_PER_BIT    = 434,        // 115200 baud
     parameter DEBOUNCE_CYCLES = 500_000,
     parameter FLASH_CYCLES    = 10_000_000, // 0.2 s
-    parameter TICKS_PER_DIGIT = 60          // 倒數每個數字 1 秒
+    parameter TICKS_PER_DIGIT = 60,         // 倒數每個數字 1 秒
+    parameter CAM_WAIT        = 2_500_000,  // 鏡頭開機、重置後各等 50 ms 才寫設定
+    parameter CAM_QUARTER     = 125,        // SCCB 100 kHz
+    parameter CAM_LOG2_CELL   = 3,          // VGA 640x480：每格 8x8 像素
+    parameter CAM_CROP_X0     = 160         // 取中間 320 像素寬
 )(
     input  wire       MAX10_CLK1_50,
     input  wire [1:0] KEY,
@@ -42,7 +53,16 @@ module dino_top #(
     output wire       VGA_HS,
     output wire       VGA_VS,
     input  wire       LINK_RX,
-    output wire       LINK_TX
+    output wire       LINK_TX,
+    output wire       CAM_XCLK,
+    output wire       CAM_SIOC,
+    inout  wire       CAM_SIOD,
+    input  wire       CAM_VSYNC,
+    input  wire       CAM_HREF,
+    input  wire       CAM_PCLK,
+    input  wire [7:0] CAM_D,
+    output wire       CAM_RESET,
+    output wire       CAM_PWDN
 );
 
     localparam [7:0] ACK = 8'h06, NAK = 8'h15, CAPTURE = 8'h42, CAPTURE_CHK = 8'hBD;
@@ -86,6 +106,17 @@ module dino_top #(
         .clk(clk), .rst(rst), .data(rx_data), .valid(rx_valid),
         .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad));
 
+    // ---- 剪影來源：藍牙或鏡頭（訊號格式一樣，後面不用分）----
+    wire       cam_mode = sw_s[8];
+    wire       c_we, c_good;
+    wire [6:0] c_waddr;
+    wire [5:0] c_wdata;
+    wire       fs_we    = cam_mode ? c_we    : we;
+    wire [6:0] fs_waddr = cam_mode ? c_waddr : waddr;
+    wire [5:0] fs_wdata = cam_mode ? c_wdata : wdata;
+    wire       fs_good  = cam_mode ? c_good  : good;
+    wire       fs_bad   = cam_mode ? 1'b0    : bad;
+
     // ---- 跳躍偵測 ----
     wire        st_valid;
     wire [11:0] st_count;
@@ -93,7 +124,7 @@ module dino_top #(
     wire        st_head_ok;
 
     frame_stats u_stats (
-        .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata), .good(good), .bad(bad),
+        .clk(clk), .rst(rst), .we(fs_we), .waddr(fs_waddr), .wdata(fs_wdata), .good(fs_good), .bad(fs_bad),
         .valid(st_valid), .count(st_count), .sum_y(), .top(), .bottom(),
         .head(st_head), .head_ok(st_head_ok));
 
@@ -123,6 +154,46 @@ module dino_top #(
     bg_capture #(.TICKS_PER_DIGIT(TICKS_PER_DIGIT)) u_cap (
         .clk(clk), .rst(rst), .start(cap_start), .tick(frame_tick),
         .active(cap_active), .digit(cap_digit), .send(cap_send));
+
+    // ---- OV7670 鏡頭模組 ----
+    // XCLK 25 MHz（50 MHz 除 2），RESET 低有效所以給 1，PWDN 給 0（不省電）。
+    reg xclk_r;
+    always @(posedge clk) xclk_r <= rst ? 1'b0 : ~xclk_r;
+    assign CAM_XCLK  = xclk_r;
+    assign CAM_RESET = 1'b1;
+    assign CAM_PWDN  = 1'b0;
+
+    wire cam_siod_low;
+    assign CAM_SIOD = cam_siod_low ? 1'b0 : 1'bz;   // 開汲極，Quartus 開弱上拉
+
+    ov7670_init #(.WAIT(CAM_WAIT), .QUARTER(CAM_QUARTER)) u_cam_init (
+        .clk(clk), .rst(rst), .lock(cap_send), .unlock(cap_start),
+        .done(), .sioc(CAM_SIOC), .siod_low(cam_siod_low));
+
+    wire        cam_we, cam_tgl;
+    wire [11:0] cam_waddr;
+    wire [7:0]  cam_wdata;
+
+    ov7670_capture #(.LOG2_CELL(CAM_LOG2_CELL), .CROP_X0(CAM_CROP_X0)) u_cam_cap (
+        .pclk(CAM_PCLK), .vsync(CAM_VSYNC), .href(CAM_HREF), .d(CAM_D), .y_odd(SW[7]),
+        .we(cam_we), .waddr(cam_waddr), .wdata(cam_wdata), .frame_tgl(cam_tgl));
+
+    // 同一張縮圖存兩份：一份給 cam_frontend 算剪影，一份給小視窗畫原圖（各自讀不同位址）
+    wire [11:0] fe_addr, view_addr;
+    wire [7:0]  fe_gray, view_gray;
+
+    dual_clock_ram u_gray_fe (
+        .wclk(CAM_PCLK), .we(cam_we), .waddr(cam_waddr), .wdata(cam_wdata),
+        .rclk(clk), .raddr(fe_addr), .rdata(fe_gray));
+    dual_clock_ram u_gray_view (
+        .wclk(CAM_PCLK), .we(cam_we), .waddr(cam_waddr), .wdata(cam_wdata),
+        .rclk(clk), .raddr(view_addr), .rdata(view_gray));
+
+    cam_frontend u_cam_fe (
+        .clk(clk), .rst(rst), .frame_tgl(cam_tgl), .capture(cap_send),
+        .gaddr(fe_addr), .gdata(fe_gray),
+        .we(c_we), .waddr(c_waddr), .wdata(c_wdata), .good(c_good),
+        .bg_ready(), .capturing());
 
     // ---- 回傳給網頁：每幀 ACK / NAK，倒數完送 CAPTURE ----
     // 都先記下來，傳送器空的時候依序送出（一幀 122 bytes，ACK 不會疊在一起）。
@@ -199,12 +270,15 @@ module dino_top #(
 
     bg_rom u_bg (.clk(clk), .addr(bg_addr), .sel(bg_sel), .idx(bg_idx));
 
-    wire [5:0] win_row, win_left, win_right;
+    wire [5:0] win_row, win_col, win_left, win_right;
+    // 原圖也左右翻轉，和剪影（cam_frontend MIRROR = 1）方向一致
+    wire [5:0] view_col = 6'd39 - win_col;
+    assign view_addr = {win_row, 5'd0} + {2'd0, win_row, 3'd0} + {6'd0, view_col};
     wire [11:0] rgb;   // dino_render 算出的顏色（組合邏輯），下面存進暫存器再輸出
 
     span_buffer u_buf (
-        .clk(clk), .rst(rst), .we(we), .waddr(waddr), .wdata(wdata),
-        .commit(good), .swap_tick(frame_tick),
+        .clk(clk), .rst(rst), .we(fs_we), .waddr(fs_waddr), .wdata(fs_wdata),
+        .commit(fs_good), .swap_tick(frame_tick),
         .row(win_row), .left(win_left), .right(win_right));
 
     dino_render u_render (
@@ -216,7 +290,8 @@ module dino_top #(
         .score(score), .hi_score(hi_score), .scroll(scroll), .bg_off(bg_off), .snow_t(snow_t),
         .cap_active(cap_active), .cap_digit(cap_digit),
         .bg_addr(bg_addr), .bg_sel(bg_sel), .bg_idx(bg_idx),
-        .win_row(win_row), .win_left(win_left), .win_right(win_right),
+        .win_row(win_row), .win_col(win_col), .win_gray_on(sw_s[6] && cam_mode), .win_gray(view_gray),
+        .win_left(win_left), .win_right(win_right),
         .base_row(base_row), .thr_row(thr_row), .cur_row(cur_row), .ref_ok(ref_ok), .cur_ok(cur_ok),
         .r(rgb[11:8]), .g(rgb[7:4]), .b(rgb[3:0]));
 
@@ -254,7 +329,7 @@ module dino_top #(
             ferr_seen <= 1'b0;
             flash     <= 24'd0;
         end else begin
-            if (good)    toggle    <= ~toggle;
+            if (fs_good) toggle    <= ~toggle;
             if (rx_ferr) ferr_seen <= 1'b1;
             if (body_jump)          flash <= FLASH_CYCLES;
             else if (flash != 24'd0) flash <= flash - 24'd1;

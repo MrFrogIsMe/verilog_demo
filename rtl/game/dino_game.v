@@ -14,6 +14,11 @@
 // 碰撞：角色和障礙物的外框各往內縮一點再比，比較不會沒碰到卻死掉。
 //
 // 下一個狀態在 always @(*) 算，暫存器在 always @(posedge clk) 用 <= 更新。
+// 狀態機分三塊：
+//   Block 1 狀態暫存器    always @(posedge clk)，state <= next_state
+//   Block 2 下一狀態邏輯  always @(*)，case (state)，只在 tick 時換狀態
+//   Block 3 輸出邏輯      pose 看狀態和角色暫存器（Moore）
+// 物理、障礙物、分數這些資料路徑的下一個值另外在一個 always @(*) 算，在另一個時序區塊更新。
 module dino_game #(
     parameter CACTI       = 1,    // 0 = 不出仙人掌（testbench 測分數和物理用）
     parameter JUMP_V      = 16,
@@ -58,7 +63,9 @@ module dino_game #(
     reg  [6:0]        spawn_t;
     reg  [5:0]        over_t;
     reg  [15:0]       lfsr;
+    reg  [1:0]        next_state;
 
+    // Block 3: 輸出邏輯
     assign pose = (state == OVER) ? 2'd3 :
                   (state != RUN || dino_h != 8'd0) ? 2'd0 : (run_frame ? 2'd2 : 2'd1);
 
@@ -82,7 +89,8 @@ module dino_game #(
         hits = on && (cx + 11'sd32 > HIT_L) && (cx + 11'sd8 < HIT_R) && (h < SAFE_H);
     endfunction
 
-    // ---- 下一個狀態 ----
+    // ---- 資料路徑的下一個值 ----
+    // starting = 這個 tick 開新的一局（restart，或 READY 時跳，或 OVER 滿 1 秒後跳）
     reg               starting, want_jump;
     reg  signed [9:0] h_sum;
     reg  [7:0]        n_h, cur_h;
@@ -149,10 +157,33 @@ module dino_game #(
         n_hit = hits(n_ona, n_xa, n_h) || hits(n_onb, n_xb, n_h);
     end
 
-    // ---- 暫存器 ----
+    // Block 1: 狀態暫存器
+    always @(posedge clk) begin
+        if (rst) state <= READY;
+        else     state <= next_state;
+    end
+
+    // Block 2: 下一狀態邏輯
+    // 開新的一局時兩個障礙物都清掉，n_hit 一定是 0，所以 starting 一律進 RUN。
+    always @(*) begin
+        next_state = state;
+        case (state)
+            READY: begin
+                if (tick && starting) next_state = RUN;           // 跳或 restart
+            end
+            RUN: begin
+                if (tick && n_hit) next_state = OVER;             // restart 時 n_hit = 0，留在 RUN
+            end
+            OVER: begin
+                if (tick && starting) next_state = RUN;           // restart，或滿 1 秒後跳
+            end
+            default: next_state = READY;
+        endcase
+    end
+
+    // ---- 資料路徑暫存器 ----
     always @(posedge clk) begin
         if (rst) begin
-            state     <= READY;
             dino_h    <= 8'd0;
             vel       <= 7'sd0;
             hang_t    <= 4'd0;
@@ -199,12 +230,9 @@ module dino_game #(
                     score_div <= (starting || score_div == 3'd5) ? 3'd0 : score_div + 3'd1;
                     leg_div   <= (leg_div == 3'd5) ? 3'd0 : leg_div + 3'd1;
                     if (leg_div == 3'd5) run_frame <= ~run_frame;
-                    if (n_hit) begin
-                        state  <= OVER;
+                    if (n_hit) begin             // 這個 tick 進 OVER
                         over_t <= 6'd0;
                         if (n_score > hi_score) hi_score <= n_score;
-                    end else begin
-                        state <= RUN;
                     end
                 end else if (state == OVER && over_t != 6'd63) begin
                     over_t <= over_t + 6'd1;

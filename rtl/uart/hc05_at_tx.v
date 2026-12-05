@@ -7,6 +7,11 @@
 //
 // send 拉高一個時脈開始；送出期間 busy = 1，新的 send 和 sel 變化都忽略。
 //   IDLE -> LOAD（發 tx_start）-> PULSE -> WAIT（等 uart_tx 送完）-> LOAD 或 IDLE
+//
+// 狀態機分三塊：
+//   Block 1 狀態暫存器    always @(posedge clk)，state <= next_state
+//   Block 2 下一狀態邏輯  always @(*)，case (state)
+//   Block 3 輸出邏輯      busy 只看狀態（Moore）；tx_start、tx_data 打一拍，和 cmd、idx 放在時序區塊
 module hc05_at_tx (
     input  wire       clk,
     input  wire       rst,
@@ -25,7 +30,7 @@ module hc05_at_tx (
                S_PULSE = 2'd2,
                S_WAIT  = 2'd3;
 
-    reg [1:0] state;
+    reg [1:0] state, next_state;
     reg [1:0] cmd;
     reg [4:0] idx;
 
@@ -45,9 +50,36 @@ module hc05_at_tx (
     // 第 idx 個要送的字元（從最左邊開始）
     wire [4:0] pos = len - 5'd1 - idx;
 
+    wire last_char = (idx == len - 5'd1);
+
+    // Block 1: 狀態暫存器
+    always @(posedge clk) begin
+        if (rst) state <= S_IDLE;
+        else     state <= next_state;
+    end
+
+    // Block 2: 下一狀態邏輯
+    always @(*) begin
+        next_state = state;
+        case (state)
+            S_IDLE: begin
+                if (send && !tx_busy) next_state = S_LOAD;
+            end
+            S_LOAD:  next_state = S_PULSE;
+            S_PULSE: next_state = S_WAIT;        // uart_tx 在這個時脈尾端收下
+            S_WAIT: begin
+                if (!tx_busy) next_state = last_char ? S_IDLE : S_LOAD;
+            end
+            default: next_state = S_IDLE;
+        endcase
+    end
+
+    // Block 3: 輸出邏輯
+    assign busy = (state != S_IDLE);
+
+    // tx_start、tx_data（打一拍）與資料路徑
     always @(posedge clk) begin
         if (rst) begin
-            state    <= S_IDLE;
             cmd      <= 2'd0;
             idx      <= 5'd0;
             tx_start <= 1'b0;
@@ -56,29 +88,17 @@ module hc05_at_tx (
             tx_start <= 1'b0;
             case (state)
                 S_IDLE: if (send && !tx_busy) begin
-                    cmd   <= sel;
-                    idx   <= 5'd0;
-                    state <= S_LOAD;
+                    cmd <= sel;
+                    idx <= 5'd0;
                 end
                 S_LOAD: begin
                     tx_data  <= text[{pos, 3'b000} +: 8];
                     tx_start <= 1'b1;
-                    state    <= S_PULSE;
                 end
-                S_PULSE: state <= S_WAIT;       // uart_tx 在這個時脈尾端收下
-                S_WAIT: if (!tx_busy) begin
-                    if (idx == len - 5'd1) begin
-                        state <= S_IDLE;
-                    end else begin
-                        idx   <= idx + 5'd1;
-                        state <= S_LOAD;
-                    end
-                end
-                default: state <= S_IDLE;
+                S_WAIT: if (!tx_busy && !last_char) idx <= idx + 5'd1;
+                default: ;
             endcase
         end
     end
-
-    assign busy = (state != S_IDLE);
 
 endmodule
