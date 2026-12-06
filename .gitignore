@@ -7,3 +7,6 @@ db/
 incremental_db/
 *.qws
 __pycache__/
+
+# GTKWave 存檔與視窗 id 小工具（gtkwave_shots.py 產生）
+docs/slides/gtkwave/

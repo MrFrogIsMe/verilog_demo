@@ -2,10 +2,11 @@
 // 不是 testbench：把 dino_render 的幾種畫面存成文字（每列 640 個 3 位 16 進位），
 // 再由 tools/ppm_to_png.py 轉成 PNG。用法：make snap，圖在 sim/snap/。
 //   ready      開始畫面，左上小視窗有剪影和三條線（紅站姿頭頂、黃門檻、綠目前頭頂）
-//   run        遊戲中，雪人在空中，剪影往上 4 列，綠線高過黃線
+//   run        遊戲中，doggy 在空中，剪影往上 4 列，綠線高過黃線
 //   over       撞到
 //   countdown  KEY1 倒數拍背景
-//   doggy      SW0 換成原創角色 doggy（遊戲中）
+//   doggy      doggy 落地跑（hero 同一張，run_big 跳最高）
+//   角色一律用 doggy（skin = 1）
 module snap_dino;
     reg clk = 1'b0;
     reg [9:0] x, y;
@@ -15,14 +16,21 @@ module snap_dino;
     reg signed [10:0] xa, xb; reg ona, onb, ta, tb;
     reg [19:0] score, hi; reg [9:0] scroll; reg [7:0] bg_off; reg [9:0] snow_t;
 
-    // 假剪影：簡單人形（頭、身體、手、腿），舉起雙手
+    // 假剪影：站著的人（頭、脖子、肩膀、手臂貼著身體、腿）。每列只有一段（左、右邊界），
+    // 跟網頁送來的資料一樣，所以兩腿之間也是填滿的。
     function [11:0] person(input [5:0] row);
         begin
-            if (row >= 8 && row < 16)       person = {6'd17, 6'd22};
-            else if (row >= 4 && row < 8)   person = {6'd9, 6'd30};
-            else if (row >= 16 && row < 20) person = {6'd10, 6'd29};
-            else if (row >= 20 && row < 38) person = {6'd15, 6'd24};
-            else if (row >= 38 && row < 58) person = {6'd14, 6'd25};
+            if (row >= 4 && row < 6)        person = {6'd18, 6'd21};
+            else if (row >= 6 && row < 8)   person = {6'd16, 6'd23};
+            else if (row >= 8 && row < 13)  person = {6'd15, 6'd24};
+            else if (row >= 13 && row < 15) person = {6'd16, 6'd23};
+            else if (row == 15)             person = {6'd17, 6'd22};
+            else if (row >= 16 && row < 18) person = {6'd18, 6'd21};
+            else if (row == 18)             person = {6'd13, 6'd26};
+            else if (row >= 19 && row < 31) person = {6'd11, 6'd28};
+            else if (row >= 31 && row < 36) person = {6'd12, 6'd27};
+            else if (row >= 36 && row < 56) person = {6'd14, 6'd25};
+            else if (row >= 56 && row < 59) person = {6'd13, 6'd26};
             else                            person = {6'h3F, 6'h3F};
         end
     endfunction
@@ -63,7 +71,7 @@ module snap_dino;
     endtask
 
     initial begin
-        win = 1; cap = 0; skin = 0; cur = 6'd4; lift = 6'd0;
+        win = 1; cap = 0; skin = 1; cur = 6'd4; lift = 6'd0;
         state = 0; h = 0; pose = 0; ona = 0; onb = 0; xa = 0; xb = 0; ta = 0; tb = 1;
         score = 0; hi = 20'h00123; scroll = 0; bg_off = 0; snow_t = 0;
         shot("ready.txt");
@@ -75,8 +83,11 @@ module snap_dino;
         shot("over.txt");
         state = 0; pose = 0; ona = 0; onb = 0; cap = 1;
         shot("countdown.txt");
-        state = 1; h = 60; pose = 1; ona = 1; xa = 300; onb = 0; cap = 0; skin = 1; score = 20'h00045;
+        state = 1; h = 60; pose = 1; ona = 1; xa = 300; onb = 0; cap = 0; score = 20'h00045;
         shot("doggy.txt");
+        shot("hero.txt");
+        h = 120; pose = 0; xa = 380; onb = 1; xb = 560; cur = 6'd0; lift = 6'd6;
+        shot("run_big.txt");
         $finish;
     end
 endmodule
