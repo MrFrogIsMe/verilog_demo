@@ -9,6 +9,7 @@ Facts checked against the project:
     dino-web README wires HC-05 VCC to 5V
   - FPGA answers every frame with 1 byte (0x06 good / 0x15 bad); web keeps at most 4 frames in flight
   - KEY1 countdown done -> FPGA sends 0x42 0xBD -> web captures background
+  - dino_top SW8 = 0 selects this Bluetooth source (SW8 = 1 is the OV7670 path, system_wiring_camera.py)
 """
 from slides_lib import *
 
@@ -23,6 +24,7 @@ FPGA = (1450, TOP, 440, BH)
 VGA = (1490, 640, 360, 220)
 
 body = []
+body.append(text(30, 60, "SW8 = 0：藍牙模式", 34, SLATE, 700, "start"))
 
 
 def node(rect, title, subs, color, tint=WHITE, tsize=42):

@@ -1,0 +1,47 @@
+{
+  "dino_game": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= READY;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        READY: begin\n            if (tick && starting) next_state = RUN;\n        end\n        RUN: begin\n            if (tick && n_hit) next_state = OVER;\n        end\n...",
+    "block3": "assign pose = (state == OVER) ? 2'd3 :\n              (state != RUN || dino_h != 8'd0) ? 2'd0 :\n              (run_frame ? 2'd2 : 2'd1);"
+  },
+  "jump_detect": {
+    "block1": "always @(posedge clk) begin\n    if (rst) phase <= NONE;\n    else     phase <= next_phase;\nend",
+    "block2": "always @(*) begin\n    next_phase = phase;\n    case (phase)\n        AIR: begin\n            if (lost) next_phase = NONE;\n            else if (seen && rise < land_thr)\n                next_phase = STAND;\n            else if (seen && air + 7'd1 > MAX_AIR)\n                next_phase = CALIB;\n...",
+    "block3": "assign ref_ok   = (phase == STAND) || (phase == AIR);"
+  },
+  "bg_capture": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_IDLE: begin\n            if (start) next_state = S_COUNT;\n        end\n        S_COUNT: begin\n            if (digit_done && digit == 2'd1)\n                next_state = S_IDLE;\n...",
+    "block3": "always @(*) begin\n    active = (state == S_COUNT);\nend"
+  },
+  "frame_rx": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_DATA: begin\n            if (valid) begin\n                if (is_start)          next_state = S_DATA;\n                else if (bad_data)     next_state = S_IDLE;\n                else if (idx == LAST)  next_state = S_CHECK;\n            end\n...",
+    "block3": "S_CHECK: begin\n    if (data == {2'b00, xsum}) good <= 1'b1;\n    else                       bad  <= 1'b1;\nend"
+  },
+  "uart_rx": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_IDLE: begin\n            if (!rx_s) next_state = S_START;\n        end\n        S_START: begin\n            if (half_bit)\n                next_state = rx_s ? S_IDLE : S_DATA;\n...",
+    "block3": "if (rx_s) begin\n    data  <= shreg;\n    valid <= 1'b1;\nend"
+  },
+  "uart_tx": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_IDLE: begin\n            if (start) next_state = S_START;\n        end\n        S_DATA: begin\n            if (full_bit && bit_idx == 3'd7)\n                next_state = S_STOP;\n...",
+    "block3": "assign busy = (state != S_IDLE);"
+  },
+  "hc05_at_tx": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_IDLE: begin\n            if (send && !tx_busy) next_state = S_LOAD;\n        end\n        S_LOAD:  next_state = S_PULSE;\n        S_PULSE: next_state = S_WAIT;\n...",
+    "block3": "assign busy = (state != S_IDLE);"
+  },
+  "morse_entry_fsm": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_IDLE: begin\n            if (sym_in) next_state = S_ENTER;\n        end\n        S_COMMIT: begin\n            next_state = node_valid ? S_IDLE : S_ERROR;\n        end\n...",
+    "block3": "assign push  = (state == S_COMMIT) && node_valid;\nassign error = (state == S_ERROR);"
+  },
+  "morse_rx_fsm": {
+    "block1": "always @(posedge clk) begin\n    if (rst) state <= S_OFF_IDLE;\n    else     state <= next_state;\nend",
+    "block2": "always @(*) begin\n    next_state = state;\n    case (state)\n        S_OFF_IDLE: if (light) next_state = S_ON;\n        S_OFF_SYM: begin\n            if (light)         next_state = S_ON;\n            else if (d >= t2)  next_state = S_COMMIT;\n        end\n        S_WORD_WAIT: if (light) next_state = S_SPACE;\n...",
+    "block3": "assign push       = (state == S_COMMIT) && node_valid\n                    && !overflow;\nassign push_space = (state == S_SPACE);\nassign sync_mark  = (state == S_COMMIT) && overflow;"
+  }
+}
