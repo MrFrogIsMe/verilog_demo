@@ -9,6 +9,15 @@
 //
 //   拍背景：capture 脈衝之後的下一張開始，連續 16 張的亮度加總存在背景 RAM（每格 12 位元），
 //           背景 = 加總 / 16。拍的期間和拍好之前都當作畫面裡沒有人（每列都寫 0x3F）。
+//
+//   IDLE --新的一張--> READ -> USE --下一格--> READ ...（一列 40 格）
+//   USE --第 39 格--> LEFT -> RIGHT --下一列--> READ ...（60 列）
+//   RIGHT --第 59 列--> DONE -> IDLE
+//
+// 狀態機分三塊：
+//   Block 1 狀態暫存器    always @(posedge clk)，state <= next_state
+//   Block 2 下一狀態邏輯  always @(*)，case (state)
+//   Block 3 輸出邏輯      bg_we 只看狀態（Moore）；寫入訊號、good、列和格的計數在時序區塊
 module cam_frontend #(
     parameter [7:0] THRESH = 8'd30,
     parameter       MIRROR = 1
@@ -30,7 +39,7 @@ module cam_frontend #(
     localparam [5:0] EMPTY = 6'h3F;
     localparam [2:0] IDLE = 3'd0, READ = 3'd1, USE = 3'd2, LEFT = 3'd3, RIGHT = 3'd4, DONE = 3'd5;
 
-    reg [2:0]  state;
+    reg [2:0]  state, next_state;
     reg [5:0]  row, col;
     reg [2:0]  tsync;
     reg        cap_pend;
@@ -82,10 +91,44 @@ module cam_frontend #(
     wire [5:0] out_r = !found ? EMPTY : (MIRROR ? 6'd39 - lo : hi);
 
     wire new_frame = tsync[2] ^ tsync[1];
+    wire last_col  = (col == 6'd39);
+    wire last_row  = (row == 6'd59);
 
+    // Block 1: 狀態暫存器
+    always @(posedge clk) begin
+        if (rst) state <= IDLE;
+        else     state <= next_state;
+    end
+
+    // Block 2: 下一狀態邏輯
+    always @(*) begin
+        next_state = state;
+        case (state)
+            IDLE: begin
+                if (new_frame) next_state = READ;
+            end
+            READ: begin
+                next_state = USE;                        // 位址已經送出，等 RAM
+            end
+            USE: begin
+                next_state = last_col ? LEFT : READ;
+            end
+            LEFT: begin
+                next_state = RIGHT;
+            end
+            RIGHT: begin
+                next_state = last_row ? DONE : READ;
+            end
+            DONE: begin
+                next_state = IDLE;
+            end
+            default: next_state = IDLE;
+        endcase
+    end
+
+    // Block 3: 輸出邏輯（bg_we 在上面背景 RAM 那裡）
     always @(posedge clk) begin
         if (rst) begin
-            state     <= IDLE;
             row       <= 6'd0;
             col       <= 6'd0;
             tsync     <= 3'd0;
@@ -106,9 +149,8 @@ module cam_frontend #(
 
             case (state)
                 IDLE: if (new_frame) begin
-                    row   <= 6'd0;
-                    col   <= 6'd0;
-                    state <= READ;
+                    row <= 6'd0;
+                    col <= 6'd0;
                     if (cap_pend || capture) begin       // 從這一張開始拍背景
                         cap_pend  <= 1'b0;
                         capturing <= 1'b1;
@@ -116,37 +158,24 @@ module cam_frontend #(
                         cap_n     <= 4'd0;
                     end
                 end
-                READ: state <= USE;                      // 位址已經送出，等 RAM
                 USE: begin
                     mask[col] <= is_person;
-                    if (col == 6'd39) begin
-                        state <= LEFT;
-                    end else begin
-                        col   <= col + 6'd1;
-                        state <= READ;
-                    end
+                    if (!last_col) col <= col + 6'd1;
                 end
                 LEFT: begin
                     we    <= 1'b1;
                     waddr <= {row, 1'b0};
                     wdata <= out_l;
-                    state <= RIGHT;
                 end
                 RIGHT: begin
                     we    <= 1'b1;
                     waddr <= {row, 1'b1};
                     wdata <= out_r;
                     col   <= 6'd0;
-                    if (row == 6'd59) begin
-                        state <= DONE;
-                    end else begin
-                        row   <= row + 6'd1;
-                        state <= READ;
-                    end
+                    if (!last_row) row <= row + 6'd1;
                 end
-                default: begin   // DONE
-                    good  <= 1'b1;
-                    state <= IDLE;
+                DONE: begin
+                    good <= 1'b1;
                     if (capturing) begin
                         cap_n <= cap_n + 4'd1;
                         if (cap_n == 4'd15) begin
@@ -155,6 +184,7 @@ module cam_frontend #(
                         end
                     end
                 end
+                default: ;
             endcase
         end
     end
