@@ -21,6 +21,8 @@ set_global_assignment -name VERILOG_FILE ../../rtl/camera/ov7670_init.v
 set_global_assignment -name VERILOG_FILE ../../rtl/camera/ov7670_capture.v
 set_global_assignment -name VERILOG_FILE ../../rtl/camera/dual_clock_ram.v
 set_global_assignment -name VERILOG_FILE ../../rtl/camera/cam_frontend.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/cam_raw_line.v
+set_global_assignment -name VERILOG_FILE ../../rtl/camera/cam_dump.v
 set_global_assignment -name SDC_FILE dino.sdc
 set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP "AS INPUT TRI-STATED"

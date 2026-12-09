@@ -29,7 +29,8 @@ module tb_dino_cam;
         .person_on(person_on), .p_left(10'd35), .p_top(p_top), .p_w(10'd16), .p_h(10'd80), .p_y(8'd230));
 
     dino_top #(.CLKS_PER_BIT(8), .DEBOUNCE_CYCLES(4), .FLASH_CYCLES(100), .TICKS_PER_DIGIT(1),
-               .CAM_WAIT(50), .CAM_QUARTER(2), .CAM_LOG2_CELL(1), .CAM_CROP_X0(5)) dut (
+               .CAM_WAIT(50), .CAM_QUARTER(2), .CAM_LOG2_CELL(1), .CAM_CROP_X0(5),
+               .DUMP_WAIT_W(17), .DUMP_LINE(60)) dut (
         .MAX10_CLK1_50(clk), .KEY(KEY), .SW(SW), .LEDR(LEDR),
         .HEX0(HEX0), .HEX1(HEX1), .HEX2(HEX2), .HEX3(HEX3), .HEX4(HEX4), .HEX5(HEX5),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
@@ -79,8 +80,19 @@ module tb_dino_cam;
         end
     endtask
 
+    // link_tx 解碼（CLKS_PER_BIT = 8 -> 一個位元 160 ns），傾印的檢查用
+    reg [7:0] rxb;
+    reg [7:0] rxmem [0:4095];
+    integer   rxn = 0, ri;
+    always @(negedge link_tx) begin
+        #240;
+        for (ri = 0; ri < 8; ri = ri + 1) begin rxb[ri] = link_tx; #160; end
+        rxmem[rxn % 4096] = rxb;
+        rxn = rxn + 1;
+    end
+
     reg [11:0] c;
-    integer g0;
+    integer g0, kk, bad;
     initial begin
         SW[8] = 1'b1;
         wait (dut.rst == 1'b0);
@@ -128,6 +140,25 @@ module tb_dino_cam;
         sample(16 + 2 * 3, 16 + 2 * 30, c);
         check(c != 12'hEEE && c[11:8] == c[7:4] && c[7:4] == c[3:0], "background shown in gray");
         @(negedge clk) SW[6] = 1'b0;
+
+        // ---- SW8 = 1、SW6 = 1：除錯傾印（縮圖 + 一列原始 byte 經 link_tx 送出）----
+        repeat (3000) @(negedge clk);
+        rxn = 0;
+        @(negedge clk) SW[6] = 1'b1;
+        wait (rxn >= 2 + 2400 + 1024);
+        check(rxmem[0] == 8'hA5 && rxmem[1] == 8'h5A, "dump: packet header A5 5A on link_tx");
+        // 人在格 15..22、第 30 格列（第 60 列像素）：縮圖該格 = 230；背景格是 60 + (3x + 2y) % 80 的平均，不用逐格比
+        check(rxmem[2 + 30 * 40 + 18] == 8'd230, "dump: grid byte of the person cell is bright");
+        check(rxmem[2 + 30 * 40 + 2] != 8'd230, "dump: grid byte outside the person is not");
+        // 原始：第 60 列（y = 60）：偶數 byte = 亮度，奇數 byte = 0x80；人 x = 35..50 -> byte 70..101
+        bad = 0;
+        for (kk = 0; kk < 180; kk = kk + 2)
+            if (rxmem[2 + 2400 + kk] !== ((kk / 2 >= 35 && kk / 2 < 51) ? 8'd230 : 8'd60 + ((3 * (kk / 2) + 120) % 80))) bad = bad + 1;
+        for (kk = 1; kk < 180; kk = kk + 2)
+            if (rxmem[2 + 2400 + kk] !== 8'h80) bad = bad + 1;
+        check(bad == 0, "dump: raw line bytes are Y U Y V as sent by camera");
+        @(negedge clk) SW[6] = 1'b0;
+        repeat (3000) @(negedge clk);
 
         // ---- SW8 = 0：回到藍牙，鏡頭的剪影不再進來 ----
         @(negedge clk) SW[8] = 1'b0;

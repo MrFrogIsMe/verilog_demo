@@ -35,7 +35,9 @@ module dino_top #(
     parameter CAM_WAIT        = 2_500_000,  // 鏡頭開機、重置後各等 50 ms 才寫設定
     parameter CAM_QUARTER     = 125,        // SCCB 100 kHz
     parameter CAM_LOG2_CELL   = 3,          // VGA 640x480：每格 8x8 像素
-    parameter CAM_CROP_X0     = 160         // 取中間 320 像素寬
+    parameter CAM_CROP_X0     = 160,        // 取中間 320 像素寬
+    parameter DUMP_WAIT_W     = 22,         // 除錯傾印每一輪等 2^22 個時脈（要超過一張鏡頭畫面）
+    parameter DUMP_LINE       = 240         // 除錯傾印的原始 byte 取第幾列
 )(
     input  wire       MAX10_CLK1_50,
     input  wire [1:0] KEY,
@@ -189,6 +191,27 @@ module dino_top #(
         .wclk(CAM_PCLK), .we(cam_we), .waddr(cam_waddr), .wdata(cam_wdata),
         .rclk(clk), .raddr(view_addr), .rdata(view_gray));
 
+    // 除錯傾印（SW8 = 1 且 SW6 = 1）：縮圖和一列原始 byte 經 UART 傳給電腦網頁
+    wire        tx_busy;
+    wire        dump_on = SW[8] && SW[6];
+    wire        dump_hold, dump_start, raw_we;
+    wire [7:0]  dump_data, dump_grid, dump_raw, raw_wdata;
+    wire [11:0] dump_gaddr, dump_raddr, raw_waddr;
+
+    dual_clock_ram u_gray_dump (
+        .wclk(CAM_PCLK), .we(cam_we), .waddr(cam_waddr), .wdata(cam_wdata),
+        .rclk(clk), .raddr(dump_gaddr), .rdata(dump_grid));
+    cam_raw_line #(.LINE(DUMP_LINE)) u_raw_line (
+        .pclk(CAM_PCLK), .vsync(CAM_VSYNC), .href(CAM_HREF), .d(CAM_D), .hold(dump_hold),
+        .we(raw_we), .waddr(raw_waddr), .wdata(raw_wdata));
+    dual_clock_ram #(.DEPTH(1024)) u_raw_ram (
+        .wclk(CAM_PCLK), .we(raw_we), .waddr(raw_waddr), .wdata(raw_wdata),
+        .rclk(clk), .raddr(dump_raddr), .rdata(dump_raw));
+    cam_dump #(.WAIT_W(DUMP_WAIT_W)) u_dump (
+        .clk(clk), .rst(rst), .en(dump_on), .tx_busy(tx_busy), .tx_start(dump_start), .tx_data(dump_data),
+        .grid_addr(dump_gaddr), .grid_data(dump_grid), .raw_addr(dump_raddr), .raw_data(dump_raw),
+        .hold(dump_hold));
+
     cam_frontend u_cam_fe (
         .clk(clk), .rst(rst), .frame_tgl(cam_tgl), .capture(cap_send),
         .gaddr(fe_addr), .gdata(fe_gray),
@@ -201,7 +224,6 @@ module dino_top #(
     // 2026/12/06 上板時網頁一直被叫去重拍背景，大螢幕卻沒有倒數：線路上偶爾錯一個 byte
     // 剛好變成 0x42 就會誤觸；要連續兩個特定 byte 都對，誤觸的機會小很多。
     reg  pend_ack, pend_nak, pend_cap, pend_chk;
-    wire tx_busy;
     wire tx_go = !tx_busy && (pend_chk || pend_cap || pend_ack || pend_nak);
     wire [7:0] tx_byte = pend_chk ? CAPTURE_CHK : pend_cap ? CAPTURE : pend_ack ? ACK : NAK;
     wire send_ack = tx_go && !pend_chk && !pend_cap && pend_ack;
@@ -227,7 +249,8 @@ module dino_top #(
     end
 
     uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
-        .clk(clk), .rst(rst), .start(tx_go), .data(tx_byte), .tx(LINK_TX), .busy(tx_busy));
+        .clk(clk), .rst(rst), .start(dump_on ? dump_start : tx_go), .data(dump_on ? dump_data : tx_byte),
+        .tx(LINK_TX), .busy(tx_busy));
 
     // ---- 遊戲 ----
     wire [1:0]         state, pose;

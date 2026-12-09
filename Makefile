@@ -29,16 +29,17 @@ SIL       := rtl/silhouette/frame_rx.v rtl/silhouette/span_buffer.v rtl/silhouet
 SIL_SRC   := rtl/top/silhouette_top.v $(SIL) $(UART) rtl/vga/vga_sync.v rtl/display/seg7_char.v
 JUMP      := rtl/jump/frame_stats.v rtl/jump/jump_detect.v
 CAM       := rtl/camera/sccb_write.v rtl/camera/ov7670_init.v rtl/camera/ov7670_capture.v \
-             rtl/camera/dual_clock_ram.v rtl/camera/cam_frontend.v
+             rtl/camera/dual_clock_ram.v rtl/camera/cam_frontend.v \
+             rtl/camera/cam_raw_line.v rtl/camera/cam_dump.v
 GAME      := rtl/game/dino_game.v rtl/game/dino_render.v rtl/game/game_rom.v rtl/game/bg_rom.v \
              rtl/game/bg_capture.v
 DINO_SRC  := rtl/top/dino_top.v $(GAME) $(JUMP) $(CAM) $(SIL) $(UART) rtl/vga/vga_sync.v \
              rtl/display/seg7_char.v rtl/input/button_cond.v
 OPT_SRC   := rtl/top/morse_optical_rx_top.v $(OPTICAL) $(MORSE_DEC) $(DISP)
 
-.PHONY: all lint clean snap dino dino_cam ov7670_init ov7670_capture cam_frontend sprites game_rom dino_game bg_capture divider frame_stats jump_detect frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
+.PHONY: all lint clean snap dino dino_cam ov7670_init ov7670_capture cam_frontend cam_dump sprites game_rom dino_game bg_capture divider frame_stats jump_detect frame_rx span_buffer silhouette hc05_at codec typer vga_sync pixel vga_top uart link light_filter optical chess web
 
-all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect ov7670_init ov7670_capture cam_frontend game_rom dino_game bg_capture dino dino_cam web lint
+all: codec typer vga_sync pixel vga_top uart link light_filter optical chess hc05_at frame_rx span_buffer silhouette divider frame_stats jump_detect ov7670_init ov7670_capture cam_frontend cam_dump game_rom dino_game bg_capture dino dino_cam web lint
 
 # 編譯 -> 在 sim/waves 底下執行（vcd 會存在那裡）-> 印出 PASS/FAIL -> 有 FAIL 就讓 make 失敗
 define RUN
@@ -104,6 +105,9 @@ ov7670_capture: tb/tb_ov7670_capture.v tb/ov7670_model.v rtl/camera/ov7670_captu
 	$(RUN)
 
 cam_frontend: tb/tb_cam_frontend.v rtl/camera/cam_frontend.v
+	$(RUN)
+
+cam_dump: tb/tb_cam_dump.v rtl/camera/cam_dump.v rtl/uart/uart_tx.v
 	$(RUN)
 
 jump_detect: tb/tb_jump_detect.v rtl/jump/jump_detect.v
