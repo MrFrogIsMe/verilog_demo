@@ -316,17 +316,13 @@ section("遊戲", "跳起來送禮物");
 section("系統", "資料怎麼走");
 const WIRING = makeWiring({ pres, HEX, C, fitImage });
 {
-  const s = content("接線：藍牙版", "系統",
-    "手機或電腦開網頁，用鏡頭拍人、在網頁做背景相減，縮成 40×60 剪影，經 HC-05 藍牙送到板子。" +
-    "每收一幀回 1 byte，網頁最多讓 4 幀在路上等回覆。按 KEY1 倒數 3 秒後送 0x42 0xBD，網頁拍背景。" +
-    "照片來源見 docs/slides/deck/img/CREDITS.md。");
-  WIRING.bluetooth(s);
-}
-{
-  const s = content("接線：相機版", "系統", "SW8 往上改用 OV7670 鏡頭，接在 JP1，影像處理全部在 FPGA 裡做。" +
-    "開機用 SCCB（100 kHz）寫暫存器，設成 YUV、640×480。取中間 320×480 縮成 40×60，16 張平均當背景，差大於 30 算人。" +
-    "按 KEY1：倒數時放開自動曝光，倒數完鎖住，再拍 16 張當背景。");
-  WIRING.camera(s);
+  const s = content("實機接線與控制", "系統",
+    "上面是 OV7670，16 條杜邦線接 GPIO JP1（腳 1–10、13–18 訊號，29 = 3.3 V，30 = GND）。" +
+    "右邊是 VGA 輸出和 HC-05：HC-05 的 TXD、RXD 接 Arduino 排針 IO0、IO1，電源接電源排針的 5V 和 GND。" +
+    "SW8 往上用鏡頭，往下用藍牙，藍牙另一端是網頁的 webcam。下面左邊是控制，LED 不用。" +
+    "相機版：開機用 SCCB（100 kHz）寫暫存器，設成 YUV、640×480，取中間 320×480 縮成 40×60，16 張平均當背景，差大於 30 算人。" +
+    "藍牙版：網頁縮成 40×60 剪影，一幀 122 bytes，每收一幀回 1 byte。");
+  WIRING.board(s);
 }
 {
   const s = content("為什麼影像處理放網頁", "系統",

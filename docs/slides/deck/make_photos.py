@@ -39,6 +39,9 @@ def main():
 
     for name in ("de10.jpg", "hc05.jpg", "ov7670.jpg"):
         Image.open(os.path.join(SRC, name)).convert("RGB").save(os.path.join(OUT, name), quality=90)
+    # 實機接線照：從 2400x1800 的原圖（已去 EXIF）裁出板子、鏡頭和藍牙模組
+    board = Image.open(os.path.join(SRC, "board_photo.jpg")).convert("RGB")
+    board.crop((629, 33, 2213, 1617)).save(os.path.join(OUT, "board_cam.jpg"), quality=90)
     print("photos ->", OUT)
 
 
